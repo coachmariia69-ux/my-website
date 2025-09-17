@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import heroBackground from '@assets/generated_images/Soft_wellness_hero_background_5bd250c0.png';
-import mariiPhoto from '@assets/generated_images/Professional_intimacy_coach_portrait_26f1ee08.png';
+import mariiPhoto from '@assets/My image_1758130491503.jpg';
 
 export default function Hero() {
   const handleBookConsultation = () => {

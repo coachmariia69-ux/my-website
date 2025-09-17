@@ -1,15 +1,13 @@
-import { Heart, Mail, MessageCircle } from 'lucide-react';
+import { Heart, Mail, Phone } from 'lucide-react';
 import { Link } from 'wouter';
 
 export default function Footer() {
-  const handleWhatsApp = () => {
-    console.log('WhatsApp contact clicked');
-    // TODO: Connect to actual WhatsApp link
+  const handleEmail = () => {
+    window.location.href = 'mailto:coachmariia69@gmail.com?subject=Intimacy Coaching Inquiry';
   };
 
-  const handleEmail = () => {
-    console.log('Email contact clicked');
-    // TODO: Connect to actual email
+  const handlePhone = () => {
+    window.location.href = 'tel:+17542801469';
   };
 
   return (
@@ -68,12 +66,12 @@ export default function Footer() {
             <h3 className="font-semibold text-foreground">Get in Touch</h3>
             <div className="space-y-3">
               <button
-                onClick={handleWhatsApp}
+                onClick={handlePhone}
                 className="flex items-center space-x-2 text-sm text-muted-foreground hover:text-primary hover-elevate px-2 py-1 rounded-md"
-                data-testid="button-footer-whatsapp"
+                data-testid="button-footer-phone"
               >
-                <MessageCircle className="h-4 w-4" />
-                <span>WhatsApp</span>
+                <Phone className="h-4 w-4" />
+                <span>+1 (754) 280-1469</span>
               </button>
               <button
                 onClick={handleEmail}
@@ -81,7 +79,7 @@ export default function Footer() {
                 data-testid="button-footer-email"
               >
                 <Mail className="h-4 w-4" />
-                <span>Email</span>
+                <span>coachmariia69@gmail.com</span>
               </button>
             </div>
           </div>

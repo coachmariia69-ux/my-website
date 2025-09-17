@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
-import { Mail, MessageSquare, Phone } from 'lucide-react';
+import { Mail, Phone } from 'lucide-react';
 import { useMutation } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
@@ -66,20 +66,17 @@ export default function ContactForm() {
     setFormData(prev => ({ ...prev, [field]: value }));
   };
 
-  const handleWhatsApp = () => {
-    console.log('WhatsApp contact clicked');
-    // TODO: Connect to actual WhatsApp link with your business number
-    window.open('https://wa.me/1234567890?text=Hi%20Mariia%2C%20I%27d%20like%20to%20learn%20more%20about%20your%20intimacy%20coaching%20services.', '_blank');
+  const handleEmailPreferred = () => {
+    // Email is the preferred contact method
+    handleEmail();
   };
 
   const handleEmail = () => {
-    console.log('Direct email clicked');
-    window.location.href = 'mailto:mariia@example.com?subject=Intimacy Coaching Inquiry';
+    window.location.href = 'mailto:coachmariia69@gmail.com?subject=Intimacy Coaching Inquiry';
   };
 
   const handlePhone = () => {
-    console.log('Phone contact clicked');
-    window.location.href = 'tel:+1234567890';
+    window.location.href = 'tel:+17542801469';
   };
 
   return (
@@ -170,15 +167,15 @@ export default function ContactForm() {
                 <h3 className="font-semibold text-lg mb-4">Other Ways to Connect</h3>
                 <div className="space-y-4">
                   <button
-                    onClick={handleWhatsApp}
+                    onClick={handleEmailPreferred}
                     className="flex items-center space-x-3 w-full p-3 rounded-md hover-elevate text-left"
-                    data-testid="button-whatsapp"
+                    data-testid="button-email-preferred"
                   >
-                    <MessageSquare className="h-5 w-5 text-primary" />
+                    <Mail className="h-5 w-5 text-primary" />
                     <div>
-                      <div className="font-medium">WhatsApp</div>
+                      <div className="font-medium">Email (Preferred)</div>
                       <div className="text-sm text-muted-foreground">
-                        Quick and easy messaging
+                        Best way to reach me
                       </div>
                     </div>
                   </button>
@@ -192,7 +189,7 @@ export default function ContactForm() {
                     <div>
                       <div className="font-medium">Direct Email</div>
                       <div className="text-sm text-muted-foreground">
-                        mariia@example.com
+                        coachmariia69@gmail.com
                       </div>
                     </div>
                   </button>
@@ -206,7 +203,7 @@ export default function ContactForm() {
                     <div>
                       <div className="font-medium">Phone</div>
                       <div className="text-sm text-muted-foreground">
-                        Schedule a quick call
+                        +1 (754) 280-1469
                       </div>
                     </div>
                   </button>

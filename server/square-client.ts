@@ -1,4 +1,4 @@
-import { SquareClient, SquareEnvironment, SquareError, CatalogObject, CatalogItem } from 'square';
+import { SquareClient, SquareEnvironment, SquareError } from 'square';
 import type { Service } from '@shared/schema';
 
 interface CachedServicesData {
@@ -48,8 +48,15 @@ export async function createSquarePayment(
     note?: string;
   }
 ) {
+  if (!client) {
+    return {
+      success: false,
+      error: 'Square integration not configured'
+    };
+  }
+  
   try {
-    const result = await squareClient.payments.create({
+    const result = await client.payments.create({
       sourceId,
       idempotencyKey,
       amountMoney,
@@ -109,7 +116,7 @@ export async function fetchSquareCatalogServices(useCache: boolean = true) {
       types: 'ITEM'
     });
 
-    if (!result.objects) {
+    if (!result.data || result.data.length === 0) {
       const emptyResult = {
         success: true,
         services: []
@@ -126,10 +133,10 @@ export async function fetchSquareCatalogServices(useCache: boolean = true) {
     }
 
     // Transform Square catalog items to our service format
-    const services = result.objects
-      .filter((obj: CatalogObject) => obj.type === 'ITEM' && obj.itemData)
-      .flatMap((item: CatalogObject) => {
-        const itemData = item.itemData as CatalogItem;
+    const services = result.data
+      .filter((obj: any) => obj.type === 'ITEM' && obj.itemData)
+      .flatMap((item: any) => {
+        const itemData = item.itemData;
         const variations = itemData.variations || [];
         
         // Create a service for each variation (or one if no variations)
@@ -156,7 +163,7 @@ export async function fetchSquareCatalogServices(useCache: boolean = true) {
         }
 
         // Create a service for each variation
-        return variations.map(variation => {
+        return variations.map((variation: any) => {
           const variationData = variation.itemVariationData!;
           const priceInCents = variationData.priceMoney?.amount 
             ? Number(variationData.priceMoney.amount) 
@@ -223,7 +230,7 @@ export async function getSquareServiceById(serviceId: string): Promise<{ success
     }
 
     // Look for service by ID, squareId, or variationId
-    const service = catalogResult.services.find(s => 
+    const service = catalogResult.services.find((s: Service) => 
       s.id === serviceId || 
       s.squareId === serviceId || 
       s.variationId === serviceId
@@ -265,7 +272,14 @@ export async function createOrRetrieveCustomer(
       }
     };
 
-    const searchResult = await squareClient.customers.search({
+    if (!client) {
+      return {
+        success: false,
+        error: 'Square integration not configured'
+      };
+    }
+    
+    const searchResult = await client.customers.search({
       query: searchQuery
     });
 
@@ -279,7 +293,7 @@ export async function createOrRetrieveCustomer(
     }
 
     // If customer doesn't exist, create a new one
-    const createResult = await squareClient.customers.create({
+    const createResult = await client.customers.create({
       emailAddress: email,
       givenName,
       familyName,

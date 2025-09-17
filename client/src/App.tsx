@@ -7,6 +7,9 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ThemeToggle from "@/components/ThemeToggle";
 import Home from "@/pages/Home";
+import Services from "@/pages/Services";
+import Events from "@/pages/Events";
+import About from "@/pages/About";
 import Contact from "@/pages/Contact";
 import NotFound from "@/pages/not-found";
 
@@ -14,10 +17,9 @@ function Router() {
   return (
     <Switch>
       <Route path="/" component={Home} />
-      {/* TODO: Add remaining pages */}
-      {/* <Route path="/services" component={Services} /> */}
-      {/* <Route path="/events" component={Events} /> */}
-      {/* <Route path="/about" component={About} /> */}
+      <Route path="/services" component={Services} />
+      <Route path="/events" component={Events} />
+      <Route path="/about" component={About} />
       <Route path="/contact" component={Contact} />
       <Route component={NotFound} />
     </Switch>

@@ -1,6 +1,6 @@
 import { Button } from '@/components/ui/button';
 import { Card, CardContent } from '@/components/ui/card';
-import connectionArt from '@assets/generated_images/Man_woman_couple_embracing_4a20bb3e.png';
+import connectionArt from '@assets/generated_images/Abstract_couple_connection_artwork_6960c4ae.png';
 
 export default function AboutPreview() {
   const handleLearnMore = () => {

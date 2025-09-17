@@ -2,6 +2,39 @@ import express, { type Request, Response, NextFunction } from "express";
 import { registerRoutes } from "./routes";
 import { setupVite, serveStatic, log } from "./vite";
 
+// Validate Square environment variables
+function validateSquareEnvironment() {
+  const requiredVars = {
+    SQUARE_ACCESS_TOKEN: process.env.SQUARE_ACCESS_TOKEN,
+    SQUARE_LOCATION_ID: process.env.SQUARE_LOCATION_ID,
+    SQUARE_ENVIRONMENT: process.env.SQUARE_ENVIRONMENT
+  };
+
+  const missing = Object.entries(requiredVars)
+    .filter(([_, value]) => !value)
+    .map(([key]) => key);
+
+  if (missing.length > 0) {
+    console.error('Missing required Square environment variables:', missing.join(', '));
+    console.error('Please set the following environment variables for Square integration to work:');
+    missing.forEach(varName => {
+      console.error(`  - ${varName}`);
+    });
+    console.warn('Square integration will be disabled. Using fallback mock services.');
+    return false;
+  }
+
+  // Validate Square environment value
+  const validEnvironments = ['sandbox', 'production'];
+  if (!validEnvironments.includes(process.env.SQUARE_ENVIRONMENT!.toLowerCase())) {
+    console.error(`Invalid SQUARE_ENVIRONMENT: ${process.env.SQUARE_ENVIRONMENT}. Must be 'sandbox' or 'production'.`);
+    return false;
+  }
+
+  console.log(`Square integration enabled (${process.env.SQUARE_ENVIRONMENT} environment)`);
+  return true;
+}
+
 const app = express();
 app.use(express.json());
 app.use(express.urlencoded({ extended: false }));
@@ -37,6 +70,10 @@ app.use((req, res, next) => {
 });
 
 (async () => {
+  // Validate Square environment before starting
+  const squareConfigValid = validateSquareEnvironment();
+  process.env.SQUARE_CONFIG_VALID = squareConfigValid.toString();
+
   const server = await registerRoutes(app);
 
   app.use((err: any, _req: Request, res: Response, _next: NextFunction) => {

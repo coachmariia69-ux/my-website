@@ -6,6 +6,9 @@ import { z } from "zod";
 // Services offered
 export const services = pgTable("services", {
   id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  squareId: text("square_id"), // Square catalog item ID
+  variationId: text("variation_id"), // Square variation ID (for different pricing tiers)
+  source: text("source").notNull().default('local'), // 'square' | 'local'
   title: text("title").notNull(),
   description: text("description").notNull(),
   price: integer("price").notNull(), // Price in cents

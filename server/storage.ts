@@ -17,7 +17,7 @@ import {
 } from "@shared/schema";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, desc, and } from "drizzle-orm";
+import { eq, desc, and, sql } from "drizzle-orm";
 
 // Initialize database connection only if DATABASE_URL is available
 let db: any = null;

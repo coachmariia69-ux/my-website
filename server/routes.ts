@@ -6,33 +6,83 @@ import {
   insertContactSchema,
   insertEventBookingSchema
 } from "@shared/schema";
-import { createSquarePayment, createOrRetrieveCustomer } from "./square-client";
+import { createSquarePayment, createOrRetrieveCustomer, fetchSquareCatalogServices, getSquareServiceById } from "./square-client";
 import { randomUUID } from "crypto";
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Services routes
   app.get("/api/services", async (req, res) => {
     try {
-      const services = await storage.getServices();
-      res.json(services);
+      // Try to fetch services from Square Catalog first
+      const squareResult = await fetchSquareCatalogServices();
+      
+      if (squareResult.success && squareResult.services.length > 0) {
+        // Use Square catalog services
+        res.json(squareResult.services);
+      } else {
+        // Fallback to mock data if Square API fails or returns no services
+        console.warn('Square API failed or returned no services, using fallback mock data:', squareResult.error);
+        const mockServices = await storage.getServices();
+        res.json(mockServices);
+      }
     } catch (error) {
       console.error("Error fetching services:", error);
-      res.status(500).json({ error: "Failed to fetch services" });
+      // Fallback to mock data on error
+      try {
+        const mockServices = await storage.getServices();
+        res.json(mockServices);
+      } catch (fallbackError) {
+        console.error("Fallback to mock services also failed:", fallbackError);
+        res.status(500).json({ error: "Failed to fetch services" });
+      }
     }
   });
 
   app.get("/api/services/:id", async (req, res) => {
     try {
-      const service = await storage.getService(req.params.id);
+      const serviceId = req.params.id;
+      
+      // First try to get from Square using the efficient single-service lookup
+      const squareResult = await getSquareServiceById(serviceId);
+      
+      if (squareResult.success && squareResult.service) {
+        return res.json(squareResult.service);
+      }
+      
+      // Fallback to local storage
+      const service = await storage.getService(serviceId);
       if (!service) {
         return res.status(404).json({ error: "Service not found" });
       }
       res.json(service);
     } catch (error) {
       console.error("Error fetching service:", error);
-      res.status(500).json({ error: "Failed to fetch service" });
+      // Last fallback to mock data on error
+      try {
+        const service = await storage.getService(req.params.id);
+        if (!service) {
+          return res.status(404).json({ error: "Service not found" });
+        }
+        res.json(service);
+      } catch (fallbackError) {
+        console.error("All service lookup methods failed:", fallbackError);
+        res.status(500).json({ error: "Failed to fetch service" });
+      }
     }
   });
+
+  // Helper function to resolve service from any source (Square or local)
+  async function resolveService(serviceId: string) {
+    // First try Square
+    const squareResult = await getSquareServiceById(serviceId);
+    if (squareResult.success && squareResult.service) {
+      return squareResult.service;
+    }
+    
+    // Then try local storage
+    const localService = await storage.getService(serviceId);
+    return localService;
+  }
 
   // Booking routes
   app.post("/api/bookings", async (req, res) => {
@@ -40,8 +90,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
       // Validate booking data
       const bookingData = insertBookingSchema.parse(req.body);
       
-      // Get service details for pricing
-      const service = await storage.getService(bookingData.serviceId);
+      // Get service details for pricing (from Square or local)
+      const service = await resolveService(bookingData.serviceId);
       if (!service) {
         return res.status(404).json({ error: "Service not found" });
       }
@@ -78,8 +128,8 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Booking not found" });
       }
 
-      // Get service details
-      const service = await storage.getService(booking.serviceId);
+      // Get service details (from Square or local)
+      const service = await resolveService(booking.serviceId);
       if (!service) {
         return res.status(404).json({ error: "Service not found" });
       }

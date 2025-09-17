@@ -7,6 +7,7 @@ import Navbar from "@/components/Navbar";
 import Footer from "@/components/Footer";
 import ThemeToggle from "@/components/ThemeToggle";
 import Home from "@/pages/Home";
+import Contact from "@/pages/Contact";
 import NotFound from "@/pages/not-found";
 
 function Router() {
@@ -17,7 +18,7 @@ function Router() {
       {/* <Route path="/services" component={Services} /> */}
       {/* <Route path="/events" component={Events} /> */}
       {/* <Route path="/about" component={About} /> */}
-      {/* <Route path="/contact" component={Contact} /> */}
+      <Route path="/contact" component={Contact} />
       <Route component={NotFound} />
     </Switch>
   );

@@ -19,9 +19,14 @@ export async function registerRoutes(app: Express): Promise<Server> {
       if (squareResult.success && squareResult.services.length > 0) {
         // Use Square catalog services
         res.json(squareResult.services);
+      } else if (squareResult.success && squareResult.services.length === 0) {
+        // Square connected but catalog is empty - use mock data
+        console.info('Square catalog is empty, using fallback mock data');
+        const mockServices = await storage.getServices();
+        res.json(mockServices);
       } else {
-        // Fallback to mock data if Square API fails or returns no services
-        console.warn('Square API failed or returned no services, using fallback mock data:', squareResult.error);
+        // Square API failed - use mock data
+        console.warn('Square API failed, using fallback mock data:', squareResult.error || 'Unknown error');
         const mockServices = await storage.getServices();
         res.json(mockServices);
       }

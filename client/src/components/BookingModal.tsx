@@ -31,7 +31,8 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
 
   const createBookingMutation = useMutation({
     mutationFn: async (bookingData: InsertBooking) => {
-      return await apiRequest('/api/bookings', 'POST', bookingData);
+      const response = await apiRequest('POST', '/api/bookings', bookingData);
+      return await response.json();
     },
     onSuccess: (booking) => {
       toast({

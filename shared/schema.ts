@@ -83,6 +83,8 @@ export const insertBookingSchema = createInsertSchema(bookings).omit({
   createdAt: true,
   squareBookingId: true,
   squarePaymentId: true,
+}).extend({
+  appointmentDate: z.coerce.date(), // Convert string dates to Date objects
 });
 
 export const insertEventSchema = createInsertSchema(events).omit({

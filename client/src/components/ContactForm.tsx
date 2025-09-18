@@ -22,7 +22,8 @@ export default function ContactForm() {
 
   const contactMutation = useMutation({
     mutationFn: async (contactData: InsertContact) => {
-      return await apiRequest('/api/contact', 'POST', contactData);
+      const response = await apiRequest('POST', '/api/contact', contactData);
+      return await response.json();
     },
     onSuccess: (response) => {
       toast({

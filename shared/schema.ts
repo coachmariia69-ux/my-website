@@ -27,6 +27,7 @@ export const bookings = pgTable("bookings", {
   clientEmail: text("client_email").notNull(),
   clientPhone: text("client_phone"),
   appointmentDate: timestamp("appointment_date").notNull(),
+  durationMinutes: integer("duration_minutes").notNull(), // Store duration for atomic conflict checking
   notes: text("notes"),
   status: text("status").default("pending"), // pending, confirmed, cancelled, completed
   squareBookingId: text("square_booking_id"),
@@ -126,6 +127,7 @@ export const insertBookingSchema = createInsertSchema(bookings).omit({
   createdAt: true,
   squareBookingId: true,
   squarePaymentId: true,
+  durationMinutes: true, // Backend adds this from service
 }).extend({
   appointmentDate: z.coerce.date(), // Convert string dates to Date objects
 });

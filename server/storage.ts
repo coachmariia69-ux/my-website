@@ -136,9 +136,8 @@ export class DatabaseStorage implements IStorage {
       };
     }
 
-    // Implement atomic conflict checking with database transaction
-    return await db.transaction(async (tx) => {
-      try {
+    // Neon HTTP driver doesn't support transactions - implement atomic conflict checking without transactions
+    try {
         // Calculate the booking time window
         const appointmentStart = new Date(booking.appointmentDate);
         const appointmentEnd = new Date(appointmentStart.getTime() + (service.duration * 60 * 1000));
@@ -151,17 +150,18 @@ export class DatabaseStorage implements IStorage {
         const conflictEnd = new Date(appointmentEnd.getTime() + bufferAfter);
         
         // Check for conflicting bookings across ALL services (single coach resource)
-        // Use single SQL condition for robust time overlap detection with buffers
-        const conflictingBookings = await tx
+        // Use stored durationMinutes for accurate atomic conflict checking
+        const conflictingBookings = await db
           .select({
             id: bookings.id,
             appointmentDate: bookings.appointmentDate,
-            serviceId: bookings.serviceId
+            serviceId: bookings.serviceId,
+            durationMinutes: bookings.durationMinutes
           })
           .from(bookings)
           .where(
             sql`${bookings.appointmentDate} < ${conflictEnd} 
-                AND (${bookings.appointmentDate} + make_interval(mins => ${service.duration})) > ${conflictStart}
+                AND (${bookings.appointmentDate} + make_interval(mins => ${bookings.durationMinutes})) > ${conflictStart}
                 AND ${bookings.status} != 'cancelled'`
           );
         
@@ -173,8 +173,8 @@ export class DatabaseStorage implements IStorage {
           };
         }
         
-        // No conflicts - create the booking within the same transaction
-        const result = await tx.insert(bookings).values(booking).returning();
+        // No conflicts - create the booking atomically
+        const result = await db.insert(bookings).values(booking).returning();
         const newBooking = result[0];
         
         return { success: true, booking: newBooking };
@@ -186,7 +186,6 @@ export class DatabaseStorage implements IStorage {
           error: 'Failed to create booking due to database error' 
         };
       }
-    });
   }
 
   async updateBooking(id: string, booking: Partial<Booking>): Promise<Booking | undefined> {

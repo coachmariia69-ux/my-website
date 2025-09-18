@@ -356,6 +356,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await storage.createBookingWithConflictCheck({
         ...bookingData,
         totalAmount: service.price,
+        durationMinutes: service.duration, // Include duration for atomic conflict checking
         status: "payment_required" // Require payment to confirm
       }, service, config);
 

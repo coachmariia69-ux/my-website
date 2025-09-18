@@ -41,7 +41,7 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
   
   const [paymentMode, setPaymentMode] = useState<PaymentMode | null>(null);
   const [isProcessingPayment, setIsProcessingPayment] = useState(false);
-  const [phoneValidation, setPhoneValidation] = useState<{valid: boolean, message?: string} | null>(null);
+  const [phoneValidation, setPhoneValidation] = useState<{valid: boolean, message?: string, e164?: string} | null>(null);
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -172,7 +172,7 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       serviceId: service.id,
       clientName: formData.clientName,
       clientEmail: formData.clientEmail,
-      clientPhone: formData.clientPhone || null,
+      clientPhone: phoneValidation?.e164 || formData.clientPhone || null, // Use E.164 format if validated
       appointmentDate: appointmentDateTime,
       notes: formData.notes || null,
       totalAmount: service.price,
@@ -198,8 +198,9 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       
       if (phoneNumber && phoneNumber.isValid()) {
         const formatted = phoneNumber.formatNational();
-        console.log('[Phone Validation] SUCCESS - Formatted:', formatted);
-        setPhoneValidation({ valid: true, message: `✓ ${formatted}` });
+        const e164 = phoneNumber.format('E.164'); // Store E.164 format for submission
+        console.log('[Phone Validation] SUCCESS - Formatted:', formatted, 'E.164:', e164);
+        setPhoneValidation({ valid: true, message: `✓ ${formatted}`, e164: e164 });
       } else {
         console.log('[Phone Validation] FAILED - Invalid phone number, trying fallback validation');
         

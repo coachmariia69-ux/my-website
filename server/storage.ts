@@ -51,6 +51,7 @@ export interface IStorage {
   getBookings(): Promise<Booking[]>;
   getBooking(id: string): Promise<Booking | undefined>;
   createBooking(booking: InsertBooking): Promise<Booking>;
+  createBookingWithConflictCheck(booking: InsertBooking, service: any, config: any): Promise<{ success: boolean; booking?: Booking; error?: string }>;
   updateBooking(id: string, booking: Partial<Booking>): Promise<Booking | undefined>;
   
   // Events
@@ -116,6 +117,17 @@ export class DatabaseStorage implements IStorage {
   async createBooking(booking: InsertBooking): Promise<Booking> {
     const result = await db.insert(bookings).values(booking).returning();
     return result[0];
+  }
+
+  async createBookingWithConflictCheck(booking: InsertBooking, service: any, config: any): Promise<{ success: boolean; booking?: Booking; error?: string }> {
+    // TODO: Implement atomic conflict checking for database storage
+    // For now, delegate to regular createBooking
+    try {
+      const newBooking = await this.createBooking(booking);
+      return { success: true, booking: newBooking };
+    } catch (error) {
+      return { success: false, error: 'Failed to create booking' };
+    }
   }
 
   async updateBooking(id: string, booking: Partial<Booking>): Promise<Booking | undefined> {
@@ -270,6 +282,9 @@ export class MemStorage implements IStorage {
     const mockServices: Service[] = [
       {
         id: "1",
+        squareId: null,
+        variationId: null,
+        source: "local",
         title: "One-on-One Consultation",
         description: "Personalized guidance to help you rediscover intimacy and strengthen your relationship",
         price: 15000, // $150.00
@@ -280,7 +295,10 @@ export class MemStorage implements IStorage {
         createdAt: new Date(),
       },
       {
-        id: "2", 
+        id: "2",
+        squareId: null,
+        variationId: null,
+        source: "local",
         title: "Friday Group Events",
         description: "Join other women in a supportive environment to explore intimacy and connection",
         price: 4500, // $45.00
@@ -292,6 +310,9 @@ export class MemStorage implements IStorage {
       },
       {
         id: "3",
+        squareId: null,
+        variationId: null,
+        source: "local",
         title: "Bachelorette Parties", 
         description: "A fun, educational celebration focused on intimacy, connection, and empowerment",
         price: 35000, // $350.00
@@ -303,6 +324,9 @@ export class MemStorage implements IStorage {
       },
       {
         id: "4",
+        squareId: null,
+        variationId: null,
+        source: "local",
         title: "Birthday Celebrations",
         description: "Transform your special day into a journey of self-discovery and empowerment", 
         price: 27500, // $275.00
@@ -353,8 +377,14 @@ export class MemStorage implements IStorage {
   async createService(service: InsertService): Promise<Service> {
     const id = Math.random().toString(36).substr(2, 9);
     const newService: Service = { 
-      ...service, 
+      ...service,
       id,
+      squareId: service.squareId || null,
+      variationId: service.variationId || null,
+      source: service.source || "local",
+      features: service.features || [],
+      isPopular: service.isPopular || false,
+      isActive: service.isActive !== false,
       createdAt: new Date()
     };
     this.services.set(id, newService);
@@ -395,6 +425,40 @@ export class MemStorage implements IStorage {
     };
     this.bookings.set(id, newBooking);
     return newBooking;
+  }
+
+  async createBookingWithConflictCheck(booking: InsertBooking, service: any, config: any): Promise<{ success: boolean; booking?: Booking; error?: string }> {
+    // Atomic conflict checking for MemStorage
+    const appointmentStart = new Date(booking.appointmentDate);
+    const appointmentEnd = new Date(appointmentStart.getTime() + (service.duration * 60 * 1000));
+    
+    // Get current bookings and check for conflicts atomically
+    const existingBookings = Array.from(this.bookings.values()).filter(b => b.status !== 'cancelled');
+    
+    for (const existingBooking of existingBookings) {
+      const existingStart = new Date(existingBooking.appointmentDate);
+      const existingEnd = new Date(existingStart.getTime() + (service.duration * 60 * 1000)); // Use service duration as approximation
+      
+      // Add buffer times
+      const bufferStart = new Date(existingStart.getTime() - (config.bufferBeforeMin * 60 * 1000));
+      const bufferEnd = new Date(existingEnd.getTime() + (config.bufferAfterMin * 60 * 1000));
+      
+      // Check for overlap with buffers
+      if (appointmentStart < bufferEnd && appointmentEnd > bufferStart) {
+        return { 
+          success: false, 
+          error: 'Time slot conflicts with existing booking' 
+        };
+      }
+    }
+    
+    // No conflicts found, create the booking
+    try {
+      const newBooking = await this.createBooking(booking);
+      return { success: true, booking: newBooking };
+    } catch (error) {
+      return { success: false, error: 'Failed to create booking' };
+    }
   }
 
   async updateBooking(id: string, booking: Partial<Booking>): Promise<Booking | undefined> {
@@ -495,7 +559,12 @@ export class MemStorage implements IStorage {
   async upsertAvailabilitySettings(settings: InsertAvailabilitySettings): Promise<AvailabilitySettings> {
     const id = this.availabilitySettings?.id || Math.random().toString(36).substr(2, 9);
     const newSettings: AvailabilitySettings = {
-      ...settings,
+      timeZone: settings.timeZone || "America/New_York",
+      slotInterval: settings.slotInterval || 30,
+      bufferBeforeMin: settings.bufferBeforeMin || 15,
+      bufferAfterMin: settings.bufferAfterMin || 15,
+      leadTimeHours: settings.leadTimeHours || 24,
+      advanceBookingDays: settings.advanceBookingDays || 30,
       id,
       createdAt: this.availabilitySettings?.createdAt || new Date(),
       updatedAt: new Date(),
@@ -523,7 +592,10 @@ export class MemStorage implements IStorage {
     hours.forEach((hour, index) => {
       const id = (index + 1).toString();
       const newHour: BusinessHour = {
-        ...hour,
+        weekday: hour.weekday,
+        startTime: hour.startTime,
+        endTime: hour.endTime,
+        isActive: hour.isActive !== false,
         id,
         createdAt: new Date(),
       };
@@ -550,7 +622,11 @@ export class MemStorage implements IStorage {
   async createBlockedTime(blockedTime: InsertBlockedTime): Promise<BlockedTime> {
     const id = Math.random().toString(36).substr(2, 9);
     const newBlockedTime: BlockedTime = {
-      ...blockedTime,
+      title: blockedTime.title,
+      startTime: blockedTime.startTime,
+      endTime: blockedTime.endTime,
+      allDay: blockedTime.allDay || false,
+      isActive: blockedTime.isActive !== false,
       id,
       createdAt: new Date(),
     };

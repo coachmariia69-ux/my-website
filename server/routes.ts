@@ -4,10 +4,135 @@ import { storage } from "./storage";
 import { 
   insertBookingSchema, 
   insertContactSchema,
-  insertEventBookingSchema
+  insertEventBookingSchema,
+  insertAvailabilitySettingsSchema,
+  insertBusinessHoursSchema,
+  insertBlockedTimeSchema
 } from "@shared/schema";
 import { createSquarePayment, createOrRetrieveCustomer, fetchSquareCatalogServices, getSquareServiceById } from "./square-client";
 import { randomUUID } from "crypto";
+
+// Slot calculation function
+async function calculateAvailableSlots(date: string, service: any) {
+  try {
+    const targetDate = new Date(date);
+    const weekday = targetDate.getDay(); // 0 = Sunday, 1 = Monday, etc.
+    
+    // Get availability settings
+    const settings = await storage.getAvailabilitySettings();
+    const config = settings || {
+      timeZone: "America/New_York",
+      slotInterval: 30,
+      bufferBeforeMin: 15,
+      bufferAfterMin: 15,
+      leadTimeHours: 24,
+      advanceBookingDays: 30
+    };
+    
+    // Check advance booking limit (whole date check is OK here)
+    const now = new Date();
+    const maxAdvance = new Date(now.getTime() + (config.advanceBookingDays * 24 * 60 * 60 * 1000));
+    
+    if (targetDate > maxAdvance) {
+      return []; // No slots available beyond advance booking limit
+    }
+    
+    // Get business hours for this weekday
+    const businessHours = await storage.getBusinessHours();
+    const dayHours = businessHours.filter(h => h.weekday === weekday && h.isActive);
+    
+    if (dayHours.length === 0) {
+      return []; // No business hours for this day
+    }
+    
+    // Get existing bookings for this date (exclude cancelled)
+    const allBookings = await storage.getBookings();
+    const dateStart = new Date(targetDate);
+    dateStart.setHours(0, 0, 0, 0);
+    const dateEnd = new Date(targetDate);
+    dateEnd.setHours(23, 59, 59, 999);
+    
+    const dayBookings = allBookings.filter(booking => {
+      const bookingDate = new Date(booking.appointmentDate);
+      return bookingDate >= dateStart && 
+             bookingDate <= dateEnd && 
+             booking.status !== 'cancelled';
+    });
+    
+    // Get blocked times for this date
+    const blockedTimes = await storage.getBlockedTimes(dateStart, dateEnd);
+    
+    // Generate candidate slots
+    const slots = [];
+    
+    for (const hours of dayHours) {
+      const [startHour, startMin] = hours.startTime.split(':').map(Number);
+      const [endHour, endMin] = hours.endTime.split(':').map(Number);
+      
+      const startTime = new Date(targetDate);
+      startTime.setHours(startHour, startMin, 0, 0);
+      
+      const endTime = new Date(targetDate);
+      endTime.setHours(endHour, endMin, 0, 0);
+      
+      // Generate slots at configured intervals
+      let currentSlot = new Date(startTime);
+      const serviceDuration = service.duration * 60 * 1000; // Convert to milliseconds
+      
+      while (currentSlot.getTime() + serviceDuration <= endTime.getTime()) {
+        const slotEnd = new Date(currentSlot.getTime() + serviceDuration);
+        
+        // Check lead time for this specific slot
+        const leadTime = new Date(now.getTime() + (config.leadTimeHours * 60 * 60 * 1000));
+        if (currentSlot < leadTime) {
+          // Move to next slot - this one is too soon
+          currentSlot = new Date(currentSlot.getTime() + (config.slotInterval * 60 * 1000));
+          continue;
+        }
+
+        // Check if slot conflicts with existing bookings (including buffer)
+        const hasBookingConflict = dayBookings.some(booking => {
+          const bookingStart = new Date(booking.appointmentDate);
+          // Use service duration - for now use service.duration, in future could resolve booking's actual service
+          const bookingDuration = service.duration; // Use current service duration as approximation
+          const bookingEnd = new Date(bookingStart.getTime() + (bookingDuration * 60 * 1000));
+          
+          // Add buffer times
+          const bufferStart = new Date(bookingStart.getTime() - (config.bufferBeforeMin * 60 * 1000));
+          const bufferEnd = new Date(bookingEnd.getTime() + (config.bufferAfterMin * 60 * 1000));
+          
+          // Check for overlap
+          return (currentSlot < bufferEnd && slotEnd > bufferStart);
+        });
+        
+        // Check if slot conflicts with blocked times
+        const hasBlockedConflict = blockedTimes.some(blocked => {
+          return (currentSlot < blocked.endTime && slotEnd > blocked.startTime);
+        });
+        
+        // Add slot if no conflicts
+        if (!hasBookingConflict && !hasBlockedConflict) {
+          slots.push({
+            startISO: currentSlot.toISOString(),
+            startTime: currentSlot.toLocaleTimeString('en-US', { 
+              hour: 'numeric', 
+              minute: '2-digit',
+              hour12: true 
+            })
+          });
+        }
+        
+        // Move to next slot
+        currentSlot = new Date(currentSlot.getTime() + (config.slotInterval * 60 * 1000));
+      }
+    }
+    
+    return slots.sort((a, b) => a.startISO.localeCompare(b.startISO));
+  } catch (error) {
+    console.error("Error calculating available slots:", error);
+    return [];
+  }
+}
 
 export async function registerRoutes(app: Express): Promise<Server> {
   // Services routes
@@ -101,13 +226,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Service not found" });
       }
 
-      // Create booking in our database
-      const booking = await storage.createBooking({
+      // Get availability settings for conflict checking
+      const settings = await storage.getAvailabilitySettings();
+      const config = settings || {
+        timeZone: "America/New_York",
+        slotInterval: 30,
+        bufferBeforeMin: 15,
+        bufferAfterMin: 15,
+        leadTimeHours: 24,
+        advanceBookingDays: 30
+      };
+
+      // CRITICAL: Atomic booking creation with conflict checking to prevent race conditions
+      const result = await storage.createBookingWithConflictCheck({
         ...bookingData,
         totalAmount: service.price,
-      });
+      }, service, config);
 
-      res.status(201).json(booking);
+      if (!result.success) {
+        return res.status(409).json({ 
+          error: "slot_unavailable", 
+          message: result.error || "The requested time slot is no longer available. Please select a different time." 
+        });
+      }
+
+      res.status(201).json(result.booking);
     } catch (error) {
       console.error("Error creating booking:", error);
       if (error instanceof Error && error.name === 'ZodError') {
@@ -321,6 +464,139 @@ export async function registerRoutes(app: Express): Promise<Server> {
     } catch (error) {
       console.error("Error fetching contacts:", error);
       res.status(500).json({ error: "Failed to fetch contacts" });
+    }
+  });
+
+  // Availability Settings Routes
+  app.get("/api/availability/settings", async (req, res) => {
+    try {
+      const settings = await storage.getAvailabilitySettings();
+      if (!settings) {
+        // Return default settings if none exist
+        return res.json({
+          timeZone: "America/New_York",
+          slotInterval: 30,
+          bufferBeforeMin: 15,
+          bufferAfterMin: 15,
+          leadTimeHours: 24,
+          advanceBookingDays: 30
+        });
+      }
+      res.json(settings);
+    } catch (error) {
+      console.error("Error fetching availability settings:", error);
+      res.status(500).json({ error: "Failed to fetch availability settings" });
+    }
+  });
+
+  app.put("/api/availability/settings", async (req, res) => {
+    try {
+      const settingsData = insertAvailabilitySettingsSchema.parse(req.body);
+      const settings = await storage.upsertAvailabilitySettings(settingsData);
+      res.json(settings);
+    } catch (error) {
+      console.error("Error updating availability settings:", error);
+      if (error instanceof Error && error.name === 'ZodError') {
+        return res.status(400).json({ error: "Invalid settings data", details: error });
+      }
+      res.status(500).json({ error: "Failed to update availability settings" });
+    }
+  });
+
+  // Business Hours Routes
+  app.get("/api/availability/business-hours", async (req, res) => {
+    try {
+      const hours = await storage.getBusinessHours();
+      res.json(hours);
+    } catch (error) {
+      console.error("Error fetching business hours:", error);
+      res.status(500).json({ error: "Failed to fetch business hours" });
+    }
+  });
+
+  app.put("/api/availability/business-hours", async (req, res) => {
+    try {
+      const hoursData = req.body;
+      // Validate array of business hours
+      if (!Array.isArray(hoursData)) {
+        return res.status(400).json({ error: "Business hours must be an array" });
+      }
+      
+      const validatedHours = hoursData.map(hour => insertBusinessHoursSchema.parse(hour));
+      const hours = await storage.replaceBusinessHours(validatedHours);
+      res.json(hours);
+    } catch (error) {
+      console.error("Error updating business hours:", error);
+      if (error instanceof Error && error.name === 'ZodError') {
+        return res.status(400).json({ error: "Invalid business hours data", details: error });
+      }
+      res.status(500).json({ error: "Failed to update business hours" });
+    }
+  });
+
+  // Blocked Times Routes
+  app.get("/api/availability/blocked", async (req, res) => {
+    try {
+      const startDate = req.query.startDate ? new Date(req.query.startDate as string) : undefined;
+      const endDate = req.query.endDate ? new Date(req.query.endDate as string) : undefined;
+      
+      const blockedTimes = await storage.getBlockedTimes(startDate, endDate);
+      res.json(blockedTimes);
+    } catch (error) {
+      console.error("Error fetching blocked times:", error);
+      res.status(500).json({ error: "Failed to fetch blocked times" });
+    }
+  });
+
+  app.post("/api/availability/blocked", async (req, res) => {
+    try {
+      const blockedTimeData = insertBlockedTimeSchema.parse(req.body);
+      const blockedTime = await storage.createBlockedTime(blockedTimeData);
+      res.status(201).json(blockedTime);
+    } catch (error) {
+      console.error("Error creating blocked time:", error);
+      if (error instanceof Error && error.name === 'ZodError') {
+        return res.status(400).json({ error: "Invalid blocked time data", details: error });
+      }
+      res.status(500).json({ error: "Failed to create blocked time" });
+    }
+  });
+
+  app.delete("/api/availability/blocked/:id", async (req, res) => {
+    try {
+      const success = await storage.deleteBlockedTime(req.params.id);
+      if (!success) {
+        return res.status(404).json({ error: "Blocked time not found" });
+      }
+      res.json({ success: true });
+    } catch (error) {
+      console.error("Error deleting blocked time:", error);
+      res.status(500).json({ error: "Failed to delete blocked time" });
+    }
+  });
+
+  // Available Slots Route (key endpoint for customers)
+  app.get("/api/availability/slots", async (req, res) => {
+    try {
+      const date = req.query.date as string;
+      const serviceId = req.query.serviceId as string;
+      
+      if (!date || !serviceId) {
+        return res.status(400).json({ error: "Date and serviceId are required" });
+      }
+      
+      // Get service details
+      const service = await resolveService(serviceId);
+      if (!service) {
+        return res.status(404).json({ error: "Service not found" });
+      }
+      
+      // Calculate available slots for the given date
+      const slots = await calculateAvailableSlots(date, service);
+      res.json(slots);
+    } catch (error) {
+      console.error("Error calculating available slots:", error);
+      res.status(500).json({ error: "Failed to calculate available slots" });
     }
   });
 

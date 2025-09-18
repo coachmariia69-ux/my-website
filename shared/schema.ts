@@ -106,6 +106,15 @@ export const blockedTimes = pgTable("blocked_times", {
   createdAt: timestamp("created_at").default(sql`now()`),
 });
 
+// Webhook events for idempotent processing
+export const webhookEvents = pgTable("webhook_events", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  eventId: text("event_id").notNull().unique(), // Square webhook event_id
+  eventType: text("event_type").notNull(), // payment.updated, etc.
+  processedAt: timestamp("processed_at").default(sql`now()`),
+  requestBody: jsonb("request_body"), // Store full webhook payload for debugging
+});
+
 // Schema exports
 export const insertServiceSchema = createInsertSchema(services).omit({
   id: true,
@@ -154,6 +163,11 @@ export const insertBlockedTimeSchema = createInsertSchema(blockedTimes).omit({
   createdAt: true,
 });
 
+export const insertWebhookEventSchema = createInsertSchema(webhookEvents).omit({
+  id: true,
+  processedAt: true,
+});
+
 // Types
 export type Service = typeof services.$inferSelect;
 export type InsertService = z.infer<typeof insertServiceSchema>;
@@ -171,3 +185,5 @@ export type BusinessHour = typeof businessHours.$inferSelect;
 export type InsertBusinessHour = z.infer<typeof insertBusinessHoursSchema>;
 export type BlockedTime = typeof blockedTimes.$inferSelect;
 export type InsertBlockedTime = z.infer<typeof insertBlockedTimeSchema>;
+export type WebhookEvent = typeof webhookEvents.$inferSelect;
+export type InsertWebhookEvent = z.infer<typeof insertWebhookEventSchema>;

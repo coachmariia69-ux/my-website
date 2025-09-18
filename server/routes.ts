@@ -1,4 +1,5 @@
 import type { Express } from "express";
+import express from "express";
 import { createServer, type Server } from "http";
 import { storage } from "./storage";
 import { 
@@ -135,6 +136,120 @@ async function calculateAvailableSlots(date: string, service: any) {
 }
 
 export async function registerRoutes(app: Express): Promise<Server> {
+  // Square configuration endpoint for frontend
+  app.get("/api/config/square", (req, res) => {
+    const config = {
+      applicationId: process.env.SQUARE_APPLICATION_ID || "",
+      locationId: process.env.SQUARE_LOCATION_ID || "sandbox-sq0idb-PoVFsyhHdJnLzPbhZzGQjQ",
+      environment: process.env.SQUARE_ENVIRONMENT || "sandbox",
+      isConfigured: process.env.SQUARE_CONFIG_VALID === 'true'
+    };
+
+    res.json(config);
+  });
+
+  // Square webhook endpoint with HMAC SHA-256 signature verification
+  app.post("/api/webhooks/square", async (req: any, res) => {
+    try {
+      const signature = req.headers['x-square-hmacsha256-signature'] as string;
+      const rawBody = req.rawBody as Buffer; // Raw body captured by verify hook
+      
+      if (!signature) {
+        console.error('[Webhook] Missing signature header');
+        return res.status(401).json({ error: 'Missing signature' });
+      }
+
+      if (!rawBody) {
+        console.error('[Webhook] Missing request body');
+        return res.status(400).json({ error: 'Missing body' });
+      }
+
+      // Verify webhook signature per Square's requirements
+      if (process.env.SQUARE_WEBHOOK_SIGNATURE_KEY) {
+        const crypto = await import('crypto');
+        
+        // Square requires: HMAC-SHA256(notification_url + request_body)
+        const notificationUrl = `${req.protocol}://${req.get('host')}${req.originalUrl}`;
+        const concatenatedPayload = notificationUrl + rawBody.toString('utf8');
+        
+        const expectedSignature = crypto
+          .createHmac('sha256', process.env.SQUARE_WEBHOOK_SIGNATURE_KEY)
+          .update(concatenatedPayload, 'utf8')
+          .digest('base64');
+        
+        if (signature !== expectedSignature) {
+          console.error('[Webhook] Invalid signature - expected:', expectedSignature, 'got:', signature);
+          return res.status(401).json({ error: 'Invalid signature' });
+        }
+        
+        console.log('[Webhook] Signature verified successfully');
+      } else {
+        console.error('[Webhook] CRITICAL SECURITY ERROR: No signature key configured - rejecting unauthenticated webhook');
+        return res.status(401).json({ error: 'Webhook signature verification required but SQUARE_WEBHOOK_SIGNATURE_KEY not configured' });
+      }
+
+      // Parse and handle the event
+      const event = JSON.parse(rawBody.toString('utf8'));
+      console.log('[Webhook] Received event:', event.type, 'ID:', event.event_id);
+
+      // Idempotent event handling - prevent duplicate processing with persistent storage
+      const eventId = event.event_id;
+      if (eventId) {
+        // Check if this webhook event was already processed
+        const isProcessed = await storage.isWebhookEventProcessed(eventId);
+        if (isProcessed) {
+          console.log('[Webhook] Event already processed:', eventId);
+          return res.status(200).json({ success: true, message: 'Event already processed' });
+        }
+        console.log('[Webhook] Processing new event ID:', eventId);
+      }
+
+      // Handle payment events
+      if (event.type === 'payment.updated') {
+        const payment = event.data?.object?.payment;
+        const bookingId = payment?.reference_id;
+        
+        if (bookingId && payment?.id) {
+          // Update booking status based on payment status atomically
+          const updateData: any = {
+            squarePaymentId: payment.id
+          };
+          
+          if (payment.status === 'COMPLETED') {
+            updateData.status = 'confirmed';
+          } else if (payment.status === 'FAILED' || payment.status === 'CANCELED') {
+            updateData.status = 'cancelled';
+          }
+          
+          await storage.updateBooking(bookingId, updateData);
+          console.log('[Webhook] Updated booking', bookingId, 'status to:', updateData.status, 'payment:', payment.id);
+        } else {
+          console.warn('[Webhook] Payment event missing required fields:', { bookingId, paymentId: payment?.id });
+        }
+      }
+
+      // Record webhook event as successfully processed AFTER all business logic completion
+      if (eventId) {
+        try {
+          await storage.recordWebhookEvent({
+            eventId: eventId,
+            eventType: event.type,
+            requestBody: event
+          });
+          console.log('[Webhook] Recorded successful processing of event:', eventId);
+        } catch (recordError) {
+          // Log but don't fail the webhook - the processing was successful
+          console.warn('[Webhook] Failed to record event processing (non-critical):', recordError);
+        }
+      }
+
+      res.status(200).json({ success: true, processed: event.type });
+    } catch (error) {
+      console.error('[Webhook] Processing error:', error);
+      res.status(500).json({ error: 'Webhook processing failed' });
+    }
+  });
+
   // Services routes
   app.get("/api/services", async (req, res) => {
     try {
@@ -288,45 +403,68 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Booking not found" });
       }
 
+      // Enhanced idempotency protection - check for existing payment
+      if (booking.squarePaymentId) {
+        console.log('[Payment Debug] Payment already exists for booking:', booking.squarePaymentId);
+        return res.status(200).json({ 
+          success: true, 
+          booking: booking,
+          payment: { id: booking.squarePaymentId },
+          message: 'Payment already processed'
+        });
+      }
+
+      if (booking.status === 'confirmed') {
+        console.log('[Payment Debug] Booking already confirmed without payment ID - checking status');
+        return res.status(200).json({ 
+          success: true, 
+          booking: booking,
+          message: 'Booking already confirmed'
+        });
+      }
+
       // Get service details (from Square or local)
       const service = await resolveService(booking.serviceId);
       if (!service) {
         return res.status(404).json({ error: "Service not found" });
       }
 
-      // Format phone number for Square API (E.164 format)
+      // Import phone number validation library
+      const { parsePhoneNumber, isValidPhoneNumber } = await import('libphonenumber-js');
+
+      // Format phone number for Square API (E.164 format with international support)
       const formatPhoneForSquare = (phone: string | null): string | undefined => {
         console.log('[Payment Debug] Original phone:', phone);
         if (!phone) return undefined;
-        // Remove all non-digit characters
-        const digits = phone.replace(/\D/g, '');
-        console.log('[Payment Debug] Extracted digits:', digits);
         
-        let formatted: string | undefined;
-        // Add +1 prefix for US numbers if not already present
-        if (digits.length === 10) {
-          formatted = `+1${digits}`;
-        } else if (digits.length === 11 && digits.startsWith('1')) {
-          formatted = `+${digits}`;
-        } else {
-          // Return undefined for invalid formats to avoid API errors
-          formatted = undefined;
+        try {
+          // Try parsing with US as default country
+          const phoneNumber = parsePhoneNumber(phone, 'US');
+          
+          if (phoneNumber && phoneNumber.isValid()) {
+            const formatted = phoneNumber.format('E.164');
+            console.log('[Payment Debug] Successfully formatted phone:', formatted);
+            return formatted;
+          } else {
+            console.log('[Payment Debug] Invalid phone number format');
+            return undefined;
+          }
+        } catch (error) {
+          console.log('[Payment Debug] Phone parsing error:', error);
+          return undefined;
         }
-        
-        console.log('[Payment Debug] Formatted phone:', formatted);
-        return formatted;
       };
 
       const formattedPhone = formatPhoneForSquare(booking.clientPhone);
       console.log('[Payment Debug] Booking phone:', booking.clientPhone);
       console.log('[Payment Debug] Final formatted phone for Square:', formattedPhone);
 
-      // Create or retrieve customer in Square (without phone for now to avoid validation issues)
+      // Create or retrieve customer in Square with properly validated phone number
       const customerResult = await createOrRetrieveCustomer(
         booking.clientEmail,
         booking.clientName.split(' ')[0], // First name
         booking.clientName.split(' ').slice(1).join(' '), // Last name
-        undefined // Skip phone number for now to avoid Square validation issues
+        formattedPhone // Use properly validated E.164 phone number
       );
 
       console.log('[Payment Debug] Customer creation result:', customerResult);
@@ -335,14 +473,19 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(400).json({ error: customerResult.error });
       }
 
-      // Create payment
+      // Generate consistent idempotency key for proper duplicate protection
+      // Use a consistent key based on booking ID only, not timestamp
+      const idempotencyKey = `booking-payment-${bookingId}`;
+      console.log('[Payment Debug] Using consistent idempotency key:', idempotencyKey);
+
+      // Create payment with consistent idempotency key
       const paymentResult = await createSquarePayment(
         sourceId,
         {
           amount: BigInt(booking.totalAmount),
           currency: 'USD'
         },
-        randomUUID(),
+        idempotencyKey,
         {
           locationId: process.env.SQUARE_LOCATION_ID!,
           referenceId: bookingId,
@@ -648,6 +791,111 @@ export async function registerRoutes(app: Express): Promise<Server> {
       res.status(500).json({ error: "Failed to calculate available slots" });
     }
   });
+
+  // Square webhook endpoint for payment event notifications
+  app.post("/api/webhooks/square", express.raw({ type: 'application/json' }), async (req, res) => {
+    try {
+      const signature = req.get('x-square-hmacsha256-signature');
+      const body = req.body;
+      
+      console.log('[Webhook] Received Square webhook');
+      
+      // Verify webhook signature for security
+      if (process.env.SQUARE_WEBHOOK_SIGNATURE_KEY) {
+        const crypto = await import('crypto');
+        const expectedSignature = crypto
+          .createHmac('sha256', process.env.SQUARE_WEBHOOK_SIGNATURE_KEY)
+          .update(body, 'utf8')
+          .digest('base64');
+        
+        if (signature !== expectedSignature) {
+          console.log('[Webhook] Invalid webhook signature');
+          return res.status(401).json({ error: 'Invalid webhook signature' });
+        }
+        
+        console.log('[Webhook] Signature verified successfully');
+      } else {
+        console.warn('[Webhook] No webhook signature key configured - skipping verification');
+      }
+      
+      // Parse webhook event
+      const event = JSON.parse(body.toString());
+      console.log('[Webhook] Event type:', event.type);
+      console.log('[Webhook] Event data:', JSON.stringify(event.data, null, 2));
+      
+      // Handle different event types
+      switch (event.type) {
+        case 'payment.created':
+        case 'payment.updated':
+          await handlePaymentWebhook(event);
+          break;
+        case 'invoice.payment_made':
+          console.log('[Webhook] Invoice payment webhook received');
+          break;
+        default:
+          console.log('[Webhook] Unhandled event type:', event.type);
+      }
+      
+      // Acknowledge the webhook
+      res.status(200).json({ success: true });
+    } catch (error) {
+      console.error('[Webhook] Error processing webhook:', error);
+      res.status(500).json({ error: 'Webhook processing failed' });
+    }
+  });
+
+  // Handle payment webhook events
+  async function handlePaymentWebhook(event: any) {
+    try {
+      const payment = event.data.object.payment;
+      const paymentId = payment.id;
+      const referenceId = payment.reference_id; // This should be our booking ID
+      const status = payment.status;
+      
+      console.log('[Webhook] Processing payment event:', paymentId, 'Status:', status, 'Reference:', referenceId);
+      
+      if (!referenceId) {
+        console.log('[Webhook] No reference ID found - cannot update booking');
+        return;
+      }
+      
+      // Find booking by ID (reference_id)
+      const booking = await storage.getBooking(referenceId);
+      if (!booking) {
+        console.log('[Webhook] Booking not found for reference ID:', referenceId);
+        return;
+      }
+      
+      // Update booking based on payment status
+      let newStatus = booking.status;
+      switch (status) {
+        case 'COMPLETED':
+          newStatus = 'confirmed';
+          break;
+        case 'CANCELED':
+        case 'FAILED':
+          newStatus = 'payment_failed';
+          break;
+        default:
+          console.log('[Webhook] No status update needed for payment status:', status);
+          return;
+      }
+      
+      // Update booking with webhook information
+      if (newStatus !== booking.status) {
+        await storage.updateBooking(referenceId, {
+          ...booking,
+          status: newStatus,
+          squarePaymentId: paymentId
+        });
+        
+        console.log('[Webhook] Updated booking', referenceId, 'to status:', newStatus);
+      }
+      
+    } catch (error) {
+      console.error('[Webhook] Error handling payment webhook:', error);
+    }
+  }
 
   const httpServer = createServer(app);
   return httpServer;

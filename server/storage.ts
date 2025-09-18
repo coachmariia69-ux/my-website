@@ -15,6 +15,8 @@ import {
   type InsertBusinessHour,
   type BlockedTime,
   type InsertBlockedTime,
+  type WebhookEvent,
+  type InsertWebhookEvent,
   services,
   bookings,
   events,
@@ -22,11 +24,12 @@ import {
   contacts,
   availabilitySettings,
   businessHours,
-  blockedTimes
+  blockedTimes,
+  webhookEvents
 } from "@shared/schema";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
-import { eq, desc, and, sql } from "drizzle-orm";
+import { eq, desc, and, sql, ne, lt, gt } from "drizzle-orm";
 
 // Initialize database connection only if DATABASE_URL is available
 let db: any = null;
@@ -81,6 +84,10 @@ export interface IStorage {
   getBlockedTimes(startDate?: Date, endDate?: Date): Promise<BlockedTime[]>;
   createBlockedTime(blockedTime: InsertBlockedTime): Promise<BlockedTime>;
   deleteBlockedTime(id: string): Promise<boolean>;
+  
+  // Webhook Events
+  isWebhookEventProcessed(eventId: string): Promise<boolean>;
+  recordWebhookEvent(webhookEvent: InsertWebhookEvent): Promise<WebhookEvent>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -120,14 +127,66 @@ export class DatabaseStorage implements IStorage {
   }
 
   async createBookingWithConflictCheck(booking: InsertBooking, service: any, config: any): Promise<{ success: boolean; booking?: Booking; error?: string }> {
-    // TODO: Implement atomic conflict checking for database storage
-    // For now, delegate to regular createBooking
-    try {
-      const newBooking = await this.createBooking(booking);
-      return { success: true, booking: newBooking };
-    } catch (error) {
-      return { success: false, error: 'Failed to create booking' };
+    // Check if database is available
+    if (!db) {
+      console.error('[Storage] Database not available - booking creation requires persistent storage');
+      return { 
+        success: false, 
+        error: 'Database unavailable - booking requires persistent storage for conflict checking and payment processing' 
+      };
     }
+
+    // Implement atomic conflict checking with database transaction
+    return await db.transaction(async (tx) => {
+      try {
+        // Calculate the booking time window
+        const appointmentStart = new Date(booking.appointmentDate);
+        const appointmentEnd = new Date(appointmentStart.getTime() + (service.duration * 60 * 1000));
+        
+        // Add buffer times from config
+        const bufferBefore = config.bufferBeforeMin * 60 * 1000;
+        const bufferAfter = config.bufferAfterMin * 60 * 1000;
+        
+        const conflictStart = new Date(appointmentStart.getTime() - bufferBefore);
+        const conflictEnd = new Date(appointmentEnd.getTime() + bufferAfter);
+        
+        // Check for conflicting bookings across ALL services (single coach resource)
+        // Use single SQL condition for robust time overlap detection with buffers
+        const conflictingBookings = await tx
+          .select({
+            id: bookings.id,
+            appointmentDate: bookings.appointmentDate,
+            serviceId: bookings.serviceId
+          })
+          .from(bookings)
+          .where(
+            sql`${bookings.appointmentDate} < ${conflictEnd} 
+                AND (${bookings.appointmentDate} + make_interval(mins => ${service.duration})) > ${conflictStart}
+                AND ${bookings.status} != 'cancelled'`
+          );
+        
+        if (conflictingBookings.length > 0) {
+          const conflictTime = conflictingBookings[0].appointmentDate.toLocaleString();
+          return { 
+            success: false, 
+            error: `Time slot unavailable. Conflicts with existing booking at ${conflictTime}.` 
+          };
+        }
+        
+        // No conflicts - create the booking within the same transaction
+        const result = await tx.insert(bookings).values(booking).returning();
+        const newBooking = result[0];
+        
+        return { success: true, booking: newBooking };
+        
+      } catch (error) {
+        console.error('Error in atomic booking creation:', error);
+        return { 
+          success: false, 
+          error: 'Failed to create booking due to database error' 
+        };
+      }
+    });
   }
 
   async updateBooking(id: string, booking: Partial<Booking>): Promise<Booking | undefined> {
@@ -251,6 +310,17 @@ export class DatabaseStorage implements IStorage {
   async deleteBlockedTime(id: string): Promise<boolean> {
     const result = await db.delete(blockedTimes).where(eq(blockedTimes.id, id)).returning();
     return result.length > 0;
+  }
+
+  // Webhook Events
+  async isWebhookEventProcessed(eventId: string): Promise<boolean> {
+    const result = await db.select().from(webhookEvents).where(eq(webhookEvents.eventId, eventId)).limit(1);
+    return result.length > 0;
+  }
+
+  async recordWebhookEvent(webhookEvent: InsertWebhookEvent): Promise<WebhookEvent> {
+    const result = await db.insert(webhookEvents).values(webhookEvent).returning();
+    return result[0];
   }
 }
 
@@ -639,10 +709,36 @@ export class MemStorage implements IStorage {
   async deleteBlockedTime(id: string): Promise<boolean> {
     return this.blockedTimes.delete(id);
   }
+
+  // Webhook Events (in-memory fallback)
+  private processedWebhookEvents: Set<string> = new Set();
+  
+  async isWebhookEventProcessed(eventId: string): Promise<boolean> {
+    return this.processedWebhookEvents.has(eventId);
+  }
+
+  async recordWebhookEvent(webhookEvent: InsertWebhookEvent): Promise<WebhookEvent> {
+    this.processedWebhookEvents.add(webhookEvent.eventId);
+    // Cleanup old events (keep last 500)
+    if (this.processedWebhookEvents.size > 1000) {
+      const eventsArray = Array.from(this.processedWebhookEvents);
+      this.processedWebhookEvents = new Set(eventsArray.slice(-500));
+    }
+    return {
+      id: crypto.randomUUID(),
+      eventId: webhookEvent.eventId,
+      eventType: webhookEvent.eventType,
+      processedAt: new Date(),
+      requestBody: webhookEvent.requestBody || null
+    } as WebhookEvent;
+  }
 }
 
-// For development, always use in-memory storage to avoid database setup issues
-// TODO: Use DatabaseStorage only after running database migrations
-export const storage = new MemStorage();
+// Use persistent database storage for production-ready functionality
+export const storage = db ? new DatabaseStorage() : new MemStorage();
 
-console.log('Storage initialized: MemStorage (forced for development)');
+if (db) {
+  console.log('Storage initialized: DatabaseStorage (PostgreSQL)');
+} else {
+  console.log('Storage initialized: MemStorage (fallback - DATABASE_URL not available)');
+}

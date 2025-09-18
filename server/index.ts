@@ -36,7 +36,19 @@ function validateSquareEnvironment() {
 }
 
 const app = express();
-app.use(express.json());
+
+// Trust proxy for production deployment behind load balancers
+app.set('trust proxy', true);
+
+// Configure body parsing with raw body capture for webhooks
+app.use(express.json({ 
+  verify: (req: any, res, buf) => {
+    // Capture raw body for Square webhook signature verification
+    if (req.originalUrl && req.originalUrl.startsWith('/api/webhooks/square')) {
+      req.rawBody = buf;
+    }
+  }
+}));
 app.use(express.urlencoded({ extended: false }));
 
 app.use((req, res, next) => {

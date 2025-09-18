@@ -4,11 +4,13 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Calendar, Clock, DollarSign, AlertCircle, CreditCard, CheckCircle } from 'lucide-react';
+import { Calendar, Clock, DollarSign, AlertCircle, CreditCard, CheckCircle, Shield, Phone } from 'lucide-react';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
 import type { Service, InsertBooking } from '@shared/schema';
+import { PaymentForm, CreditCard as SquareCreditCard } from 'react-square-web-payments-sdk';
+import { parsePhoneNumberFromString } from 'libphonenumber-js';
 
 interface BookingModalProps {
   service: Service | null;
@@ -38,12 +40,22 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
   });
   
   const [paymentMode, setPaymentMode] = useState<PaymentMode | null>(null);
-  const [paymentCardNumber, setPaymentCardNumber] = useState('');
-  const [paymentExpiry, setPaymentExpiry] = useState('');
-  const [paymentCvv, setPaymentCvv] = useState('');
+  const [isProcessingPayment, setIsProcessingPayment] = useState(false);
+  const [phoneValidation, setPhoneValidation] = useState<{valid: boolean, message?: string} | null>(null);
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
+
+  // Fetch Square configuration from API
+  const { data: squareConfig } = useQuery({
+    queryKey: ['square-config'],
+    queryFn: async () => {
+      const response = await fetch('/api/config/square');
+      if (!response.ok) throw new Error('Failed to fetch Square config');
+      return response.json();
+    },
+    staleTime: 5 * 60 * 1000, // 5 minutes
+  });
 
   // Fetch available slots when date is selected
   const { data: availableSlots, isLoading: slotsLoading, error: slotsError } = useQuery({
@@ -104,16 +116,29 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
     },
     onSuccess: (result) => {
       console.log('[Payment] Success handler called with:', result);
-      toast({
-        title: "Payment Successful!",
-        description: `Your ${paymentMode?.serviceName} appointment is confirmed. You'll receive a confirmation email shortly.`,
-      });
+      setIsProcessingPayment(false);
+      
+      // Handle duplicate payment response gracefully
+      if (result.message === 'Payment already processed') {
+        toast({
+          title: "Payment Already Confirmed!",
+          description: `Your ${paymentMode?.serviceName} appointment was already confirmed.`,
+        });
+      } else {
+        toast({
+          title: "Payment Successful!",
+          description: `Your ${paymentMode?.serviceName} appointment is confirmed. You'll receive a confirmation email shortly.`,
+        });
+      }
+      
       queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
       onClose();
       resetForm();
     },
     onError: (error: any) => {
       console.error('[Payment] Error handler called with:', error);
+      setIsProcessingPayment(false);
+      
       toast({
         title: "Payment Failed",
         description: error.message || "Unable to process payment. Please try again.",
@@ -132,9 +157,7 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       notes: ''
     });
     setPaymentMode(null);
-    setPaymentCardNumber('');
-    setPaymentExpiry('');
-    setPaymentCvv('');
+    // Payment form is now handled by Square SDK - no manual reset needed
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -159,6 +182,58 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
     createBookingMutation.mutate(bookingData);
   };
 
+  const validatePhoneNumber = (phone: string) => {
+    console.log('[Phone Validation] Input:', phone);
+    
+    if (!phone) {
+      setPhoneValidation(null);
+      return;
+    }
+    
+    try {
+      // Try parsePhoneNumberFromString which is more reliable
+      const phoneNumber = parsePhoneNumberFromString(phone, 'US');
+      console.log('[Phone Validation] Parsed phone:', phoneNumber);
+      console.log('[Phone Validation] Is valid:', phoneNumber?.isValid());
+      
+      if (phoneNumber && phoneNumber.isValid()) {
+        const formatted = phoneNumber.formatNational();
+        console.log('[Phone Validation] SUCCESS - Formatted:', formatted);
+        setPhoneValidation({ valid: true, message: `✓ ${formatted}` });
+      } else {
+        console.log('[Phone Validation] FAILED - Invalid phone number, trying fallback validation');
+        
+        // Fallback validation for common US phone formats
+        const phoneRegex = /^(\+1|1)?[\s\-\.]?(\(?[0-9]{3}\)?)?[\s\-\.]?[0-9]{3}[\s\-\.]?[0-9]{4}$/;
+        const digitsOnly = phone.replace(/\D/g, '');
+        
+        if (phoneRegex.test(phone) && (digitsOnly.length === 10 || (digitsOnly.length === 11 && digitsOnly.startsWith('1')))) {
+          const cleanPhone = digitsOnly.length === 11 ? digitsOnly.substring(1) : digitsOnly;
+          const formatted = `(${cleanPhone.substring(0,3)}) ${cleanPhone.substring(3,6)}-${cleanPhone.substring(6)}`;
+          console.log('[Phone Validation] SUCCESS - Fallback formatted:', formatted);
+          setPhoneValidation({ valid: true, message: `✓ ${formatted}` });
+        } else {
+          setPhoneValidation({ valid: false, message: 'Please enter a valid phone number' });
+        }
+      }
+    } catch (error) {
+      console.log('[Phone Validation] ERROR:', error);
+      
+      // Fallback validation if libphonenumber-js fails completely
+      const phoneRegex = /^(\+1|1)?[\s\-\.]?(\(?[0-9]{3}\)?)?[\s\-\.]?[0-9]{3}[\s\-\.]?[0-9]{4}$/;
+      const digitsOnly = phone.replace(/\D/g, '');
+      
+      if (phoneRegex.test(phone) && (digitsOnly.length === 10 || (digitsOnly.length === 11 && digitsOnly.startsWith('1')))) {
+        const cleanPhone = digitsOnly.length === 11 ? digitsOnly.substring(1) : digitsOnly;
+        const formatted = `(${cleanPhone.substring(0,3)}) ${cleanPhone.substring(3,6)}-${cleanPhone.substring(6)}`;
+        console.log('[Phone Validation] SUCCESS - Error fallback formatted:', formatted);
+        setPhoneValidation({ valid: true, message: `✓ ${formatted}` });
+      } else {
+        setPhoneValidation({ valid: false, message: 'Invalid phone number format' });
+      }
+    }
+  };
+
   const handleInputChange = (field: string, value: string) => {
     setFormData(prev => ({ 
       ...prev, 
@@ -166,24 +241,41 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       // Clear selected slot when date changes
       ...(field === 'appointmentDate' && { selectedSlot: null })
     }));
+    
+    // Validate phone number on change
+    if (field === 'clientPhone') {
+      validatePhoneNumber(value);
+    }
   };
 
   const handleSlotSelect = (slot: TimeSlot) => {
     setFormData(prev => ({ ...prev, selectedSlot: slot }));
   };
 
-  const handlePayment = (e: React.FormEvent) => {
-    e.preventDefault();
-    
+  const handleCardTokenizeResponse = (token: any) => {
     if (!paymentMode) return;
 
-    // For sandbox testing, use a test source ID
-    // In production, this would integrate with Square Web Payments SDK
-    const testSourceId = 'cnon:card-nonce-ok'; // Square sandbox test nonce
+    // Prevent multiple payment attempts - set processing state immediately
+    if (processPaymentMutation.isPending || isProcessingPayment) {
+      console.log('[Payment Debug] Payment already in progress, ignoring tokenization');
+      return;
+    }
+
+    console.log('[Square SDK] Token received:', token);
+    setIsProcessingPayment(true);
     
     processPaymentMutation.mutate({
       bookingId: paymentMode.bookingId,
-      sourceId: testSourceId
+      sourceId: token.token
+    });
+  };
+
+  const handlePaymentError = (error: any) => {
+    console.error('[Square SDK] Payment error:', error);
+    toast({
+      title: "Payment Error",
+      description: error.message || "There was an error processing your payment.",
+      variant: "destructive",
     });
   };
 
@@ -240,70 +332,67 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
               </p>
             </div>
 
-            <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg border border-blue-200 dark:border-blue-800">
-              <div className="flex items-center space-x-2 text-blue-800 dark:text-blue-200">
-                <CreditCard className="h-4 w-4" />
-                <span className="text-sm font-medium">Sandbox Payment (Test Mode)</span>
+            <div className="bg-green-50 dark:bg-green-900/20 p-4 rounded-lg border border-green-200 dark:border-green-800">
+              <div className="flex items-center space-x-2 text-green-800 dark:text-green-200">
+                <Shield className="h-4 w-4" />
+                <span className="text-sm font-medium">Secure Payment - PCI Compliant</span>
               </div>
-              <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
-                This is a test payment. Your card will not be charged.
+              <p className="text-sm text-green-700 dark:text-green-300 mt-1">
+                Your payment is processed securely through Square. Card details never touch our servers.
               </p>
             </div>
 
-            <form onSubmit={handlePayment} className="space-y-4">
-              <div>
-                <Label htmlFor="cardNumber">Card Number (Test)</Label>
-                <Input
-                  id="cardNumber"
-                  placeholder="4111 1111 1111 1111"
-                  value={paymentCardNumber}
-                  onChange={(e) => setPaymentCardNumber(e.target.value)}
-                  data-testid="input-card-number"
-                />
-              </div>
-
-              <div className="grid grid-cols-2 gap-4">
-                <div>
-                  <Label htmlFor="expiry">Expiry Date</Label>
-                  <Input
-                    id="expiry"
-                    placeholder="MM/YY"
-                    value={paymentExpiry}
-                    onChange={(e) => setPaymentExpiry(e.target.value)}
-                    data-testid="input-card-expiry"
-                  />
+            <div className="space-y-4">
+              <PaymentForm
+                applicationId={squareConfig?.applicationId || ""}
+                locationId={squareConfig?.locationId || "sandbox-sq0idb-PoVFsyhHdJnLzPbhZzGQjQ"}
+                cardTokenizeResponseReceived={handleCardTokenizeResponse}
+                onError={handlePaymentError}
+                createPaymentRequest={() => ({
+                  countryCode: "US",
+                  currencyCode: "USD",
+                  total: {
+                    amount: ((paymentMode?.amount || 0) / 100).toFixed(2),
+                    label: paymentMode?.serviceName || "Service"
+                  }
+                })}
+                formProps={{
+                  focusStyle: "outline"
+                }}
+              >
+                <div className="space-y-4">
+                  <div className="p-4 border rounded-lg bg-card">
+                    <SquareCreditCard 
+                      includeInputLabels={true}
+                      postalCode={true}
+                      buttonProps={{
+                        css: {
+                          backgroundColor: "hsl(var(--primary))",
+                          color: "hsl(var(--primary-foreground))",
+                          fontSize: "16px",
+                          borderRadius: "6px",
+                          "&:hover": {
+                            backgroundColor: "hsl(var(--primary) / 0.9)"
+                          }
+                        }
+                      }}
+                    />
+                  </div>
                 </div>
-                <div>
-                  <Label htmlFor="cvv">CVV</Label>
-                  <Input
-                    id="cvv"
-                    placeholder="123"
-                    value={paymentCvv}
-                    onChange={(e) => setPaymentCvv(e.target.value)}
-                    data-testid="input-card-cvv"
-                  />
-                </div>
-              </div>
+              </PaymentForm>
 
               <div className="flex items-center space-x-2 pt-4">
                 <Button 
                   type="button" 
                   variant="outline" 
                   onClick={handleBackToBooking}
+                  disabled={processPaymentMutation.isPending}
                   data-testid="button-back-to-booking"
                 >
                   ← Back to Booking
                 </Button>
-                <Button 
-                  type="submit" 
-                  disabled={processPaymentMutation.isPending}
-                  className="flex-1"
-                  data-testid="button-complete-payment"
-                >
-                  {processPaymentMutation.isPending ? 'Processing...' : `Pay $${(paymentMode.amount / 100).toFixed(2)}`}
-                </Button>
               </div>
-            </form>
+            </div>
           </div>
         ) : (
           /* Booking Form */
@@ -338,10 +427,24 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
             <Input
               id="clientPhone"
               type="tel"
+              placeholder="(555) 123-4567"
               value={formData.clientPhone}
               onChange={(e) => handleInputChange('clientPhone', e.target.value)}
+              className={phoneValidation?.valid === false ? "border-destructive" : phoneValidation?.valid === true ? "border-green-500" : ""}
               data-testid="input-client-phone"
             />
+            {phoneValidation && (
+              <div className={`text-sm mt-1 flex items-center space-x-1 ${
+                phoneValidation.valid ? 'text-green-600' : 'text-destructive'
+              }`}>
+                {phoneValidation.valid ? (
+                  <CheckCircle className="h-3 w-3" />
+                ) : (
+                  <AlertCircle className="h-3 w-3" />
+                )}
+                <span>{phoneValidation.message}</span>
+              </div>
+            )}
           </div>
 
           <div>

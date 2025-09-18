@@ -9,11 +9,20 @@ import {
   type InsertEventBooking,
   type Contact,
   type InsertContact,
+  type AvailabilitySettings,
+  type InsertAvailabilitySettings,
+  type BusinessHour,
+  type InsertBusinessHour,
+  type BlockedTime,
+  type InsertBlockedTime,
   services,
   bookings,
   events,
   eventBookings,
-  contacts
+  contacts,
+  availabilitySettings,
+  businessHours,
+  blockedTimes
 } from "@shared/schema";
 import { neon } from "@neondatabase/serverless";
 import { drizzle } from "drizzle-orm/neon-http";
@@ -58,6 +67,19 @@ export interface IStorage {
   // Contacts
   getContacts(): Promise<Contact[]>;
   createContact(contact: InsertContact): Promise<Contact>;
+  
+  // Availability Settings
+  getAvailabilitySettings(): Promise<AvailabilitySettings | undefined>;
+  upsertAvailabilitySettings(settings: InsertAvailabilitySettings): Promise<AvailabilitySettings>;
+  
+  // Business Hours
+  getBusinessHours(): Promise<BusinessHour[]>;
+  replaceBusinessHours(hours: InsertBusinessHour[]): Promise<BusinessHour[]>;
+  
+  // Blocked Times
+  getBlockedTimes(startDate?: Date, endDate?: Date): Promise<BlockedTime[]>;
+  createBlockedTime(blockedTime: InsertBlockedTime): Promise<BlockedTime>;
+  deleteBlockedTime(id: string): Promise<boolean>;
 }
 
 export class DatabaseStorage implements IStorage {
@@ -149,6 +171,75 @@ export class DatabaseStorage implements IStorage {
     const result = await db.insert(contacts).values(contact).returning();
     return result[0];
   }
+
+  // Availability Settings
+  async getAvailabilitySettings(): Promise<AvailabilitySettings | undefined> {
+    const result = await db.select().from(availabilitySettings).limit(1);
+    return result[0];
+  }
+
+  async upsertAvailabilitySettings(settings: InsertAvailabilitySettings): Promise<AvailabilitySettings> {
+    // Try to get existing settings first
+    const existing = await this.getAvailabilitySettings();
+    
+    if (existing) {
+      // Update existing
+      const result = await db.update(availabilitySettings)
+        .set({ ...settings, updatedAt: new Date() })
+        .where(eq(availabilitySettings.id, existing.id))
+        .returning();
+      return result[0];
+    } else {
+      // Create new
+      const result = await db.insert(availabilitySettings).values(settings).returning();
+      return result[0];
+    }
+  }
+
+  // Business Hours
+  async getBusinessHours(): Promise<BusinessHour[]> {
+    return await db.select().from(businessHours)
+      .where(eq(businessHours.isActive, true))
+      .orderBy(businessHours.weekday, businessHours.startTime);
+  }
+
+  async replaceBusinessHours(hours: InsertBusinessHour[]): Promise<BusinessHour[]> {
+    // Delete all existing business hours
+    await db.delete(businessHours);
+    
+    // Insert new hours
+    if (hours.length > 0) {
+      const result = await db.insert(businessHours).values(hours).returning();
+      return result;
+    }
+    return [];
+  }
+
+  // Blocked Times
+  async getBlockedTimes(startDate?: Date, endDate?: Date): Promise<BlockedTime[]> {
+    let query = db.select().from(blockedTimes).where(eq(blockedTimes.isActive, true));
+    
+    if (startDate && endDate) {
+      query = query.where(
+        and(
+          sql`${blockedTimes.endTime} >= ${startDate}`,
+          sql`${blockedTimes.startTime} <= ${endDate}`
+        )
+      );
+    }
+    
+    return await query.orderBy(blockedTimes.startTime);
+  }
+
+  async createBlockedTime(blockedTime: InsertBlockedTime): Promise<BlockedTime> {
+    const result = await db.insert(blockedTimes).values(blockedTime).returning();
+    return result[0];
+  }
+
+  async deleteBlockedTime(id: string): Promise<boolean> {
+    const result = await db.delete(blockedTimes).where(eq(blockedTimes.id, id)).returning();
+    return result.length > 0;
+  }
 }
 
 // For development, use in-memory storage with mock data
@@ -158,6 +249,9 @@ export class MemStorage implements IStorage {
   private events: Map<string, Event>;
   private eventBookings: Map<string, EventBooking>;
   private contacts: Map<string, Contact>;
+  private availabilitySettings: AvailabilitySettings | undefined;
+  private businessHours: Map<string, BusinessHour>;
+  private blockedTimes: Map<string, BlockedTime>;
 
   constructor() {
     this.services = new Map();
@@ -165,8 +259,10 @@ export class MemStorage implements IStorage {
     this.events = new Map();
     this.eventBookings = new Map();
     this.contacts = new Map();
+    this.businessHours = new Map();
+    this.blockedTimes = new Map();
     
-    // Initialize with some mock services
+    // Initialize with some mock services and default availability
     this.initializeMockData();
   }
 
@@ -219,6 +315,30 @@ export class MemStorage implements IStorage {
     ];
 
     mockServices.forEach(service => this.services.set(service.id, service));
+    
+    // Initialize default availability settings
+    this.availabilitySettings = {
+      id: "1",
+      timeZone: "America/New_York",
+      slotInterval: 30,
+      bufferBeforeMin: 15,
+      bufferAfterMin: 15,
+      leadTimeHours: 24,
+      advanceBookingDays: 30,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    };
+    
+    // Initialize default business hours (Mon-Fri 9am-5pm)
+    const defaultHours: BusinessHour[] = [
+      { id: "1", weekday: 1, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Monday
+      { id: "2", weekday: 2, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Tuesday
+      { id: "3", weekday: 3, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Wednesday
+      { id: "4", weekday: 4, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Thursday
+      { id: "5", weekday: 5, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Friday
+    ];
+    
+    defaultHours.forEach(hour => this.businessHours.set(hour.id, hour));
   }
 
   // Services
@@ -365,6 +485,81 @@ export class MemStorage implements IStorage {
     };
     this.contacts.set(id, newContact);
     return newContact;
+  }
+
+  // Availability Settings
+  async getAvailabilitySettings(): Promise<AvailabilitySettings | undefined> {
+    return this.availabilitySettings;
+  }
+
+  async upsertAvailabilitySettings(settings: InsertAvailabilitySettings): Promise<AvailabilitySettings> {
+    const id = this.availabilitySettings?.id || Math.random().toString(36).substr(2, 9);
+    const newSettings: AvailabilitySettings = {
+      ...settings,
+      id,
+      createdAt: this.availabilitySettings?.createdAt || new Date(),
+      updatedAt: new Date(),
+    };
+    this.availabilitySettings = newSettings;
+    return newSettings;
+  }
+
+  // Business Hours
+  async getBusinessHours(): Promise<BusinessHour[]> {
+    return Array.from(this.businessHours.values())
+      .filter(h => h.isActive)
+      .sort((a, b) => {
+        if (a.weekday !== b.weekday) return a.weekday - b.weekday;
+        return a.startTime.localeCompare(b.startTime);
+      });
+  }
+
+  async replaceBusinessHours(hours: InsertBusinessHour[]): Promise<BusinessHour[]> {
+    // Clear existing hours
+    this.businessHours.clear();
+    
+    // Add new hours
+    const newHours: BusinessHour[] = [];
+    hours.forEach((hour, index) => {
+      const id = (index + 1).toString();
+      const newHour: BusinessHour = {
+        ...hour,
+        id,
+        createdAt: new Date(),
+      };
+      this.businessHours.set(id, newHour);
+      newHours.push(newHour);
+    });
+    
+    return newHours;
+  }
+
+  // Blocked Times
+  async getBlockedTimes(startDate?: Date, endDate?: Date): Promise<BlockedTime[]> {
+    let blockedTimes = Array.from(this.blockedTimes.values()).filter(bt => bt.isActive);
+    
+    if (startDate && endDate) {
+      blockedTimes = blockedTimes.filter(bt => 
+        bt.endTime >= startDate && bt.startTime <= endDate
+      );
+    }
+    
+    return blockedTimes.sort((a, b) => a.startTime.getTime() - b.startTime.getTime());
+  }
+
+  async createBlockedTime(blockedTime: InsertBlockedTime): Promise<BlockedTime> {
+    const id = Math.random().toString(36).substr(2, 9);
+    const newBlockedTime: BlockedTime = {
+      ...blockedTime,
+      id,
+      createdAt: new Date(),
+    };
+    this.blockedTimes.set(id, newBlockedTime);
+    return newBlockedTime;
+  }
+
+  async deleteBlockedTime(id: string): Promise<boolean> {
+    return this.blockedTimes.delete(id);
   }
 }
 

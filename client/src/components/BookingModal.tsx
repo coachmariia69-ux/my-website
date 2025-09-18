@@ -4,7 +4,7 @@ import { Input } from '@/components/ui/input';
 import { Label } from '@/components/ui/label';
 import { Textarea } from '@/components/ui/textarea';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogFooter } from '@/components/ui/dialog';
-import { Calendar, Clock, DollarSign, AlertCircle } from 'lucide-react';
+import { Calendar, Clock, DollarSign, AlertCircle, CreditCard, CheckCircle } from 'lucide-react';
 import { useMutation, useQueryClient, useQuery } from '@tanstack/react-query';
 import { useToast } from '@/hooks/use-toast';
 import { apiRequest } from '@/lib/queryClient';
@@ -21,6 +21,12 @@ interface TimeSlot {
   startTime: string;
 }
 
+interface PaymentMode {
+  bookingId: string;
+  amount: number;
+  serviceName: string;
+}
+
 export default function BookingModal({ service, isOpen, onClose }: BookingModalProps) {
   const [formData, setFormData] = useState({
     clientName: '',
@@ -30,6 +36,11 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
     selectedSlot: null as TimeSlot | null,
     notes: ''
   });
+  
+  const [paymentMode, setPaymentMode] = useState<PaymentMode | null>(null);
+  const [paymentCardNumber, setPaymentCardNumber] = useState('');
+  const [paymentExpiry, setPaymentExpiry] = useState('');
+  const [paymentCvv, setPaymentCvv] = useState('');
   
   const { toast } = useToast();
   const queryClient = useQueryClient();
@@ -51,22 +62,61 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       return await response.json();
     },
     onSuccess: (booking) => {
+      // Show booking created message and redirect to payment
       toast({
-        title: "Booking Created!",
-        description: `Your ${service?.title} appointment has been scheduled. You'll receive a confirmation email shortly.`,
+        title: "Booking Slot Reserved!",
+        description: `Your ${service?.title} appointment slot is reserved. Please complete payment to confirm.`,
       });
       queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
       queryClient.invalidateQueries({ queryKey: ['/api/availability/slots'] });
-      onClose();
-      resetForm();
       
-      // TODO: Redirect to payment page or show payment form
-      console.log('Booking created, redirect to payment:', booking.id);
+      // Redirect to payment step
+      setPaymentMode({
+        bookingId: booking.id,
+        amount: booking.totalAmount,
+        serviceName: service?.title || 'Service'
+      });
     },
     onError: (error: any) => {
       toast({
         title: "Booking Failed",
         description: error.message || "Unable to create booking. Please try again.",
+        variant: "destructive",
+      });
+    }
+  });
+
+  // Payment processing mutation
+  const processPaymentMutation = useMutation({
+    mutationFn: async (paymentData: { bookingId: string; sourceId: string }) => {
+      const response = await apiRequest('POST', `/api/bookings/${paymentData.bookingId}/pay`, {
+        sourceId: paymentData.sourceId
+      });
+      
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.error || 'Payment failed');
+      }
+      
+      const result = await response.json();
+      console.log('[Payment] Success response:', result);
+      return result;
+    },
+    onSuccess: (result) => {
+      console.log('[Payment] Success handler called with:', result);
+      toast({
+        title: "Payment Successful!",
+        description: `Your ${paymentMode?.serviceName} appointment is confirmed. You'll receive a confirmation email shortly.`,
+      });
+      queryClient.invalidateQueries({ queryKey: ['/api/bookings'] });
+      onClose();
+      resetForm();
+    },
+    onError: (error: any) => {
+      console.error('[Payment] Error handler called with:', error);
+      toast({
+        title: "Payment Failed",
+        description: error.message || "Unable to process payment. Please try again.",
         variant: "destructive",
       });
     }
@@ -81,6 +131,10 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       selectedSlot: null,
       notes: ''
     });
+    setPaymentMode(null);
+    setPaymentCardNumber('');
+    setPaymentExpiry('');
+    setPaymentCvv('');
   };
 
   const handleSubmit = (e: React.FormEvent) => {
@@ -118,6 +172,25 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
     setFormData(prev => ({ ...prev, selectedSlot: slot }));
   };
 
+  const handlePayment = (e: React.FormEvent) => {
+    e.preventDefault();
+    
+    if (!paymentMode) return;
+
+    // For sandbox testing, use a test source ID
+    // In production, this would integrate with Square Web Payments SDK
+    const testSourceId = 'cnon:card-nonce-ok'; // Square sandbox test nonce
+    
+    processPaymentMutation.mutate({
+      bookingId: paymentMode.bookingId,
+      sourceId: testSourceId
+    });
+  };
+
+  const handleBackToBooking = () => {
+    setPaymentMode(null);
+  };
+
   if (!service) return null;
 
   return (
@@ -125,8 +198,17 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
       <DialogContent className="sm:max-w-md">
         <DialogHeader>
           <DialogTitle className="flex items-center space-x-2">
-            <Calendar className="h-5 w-5 text-primary" />
-            <span>Book {service.title}</span>
+            {paymentMode ? (
+              <>
+                <CreditCard className="h-5 w-5 text-primary" />
+                <span>Complete Payment</span>
+              </>
+            ) : (
+              <>
+                <Calendar className="h-5 w-5 text-primary" />
+                <span>Book {service.title}</span>
+              </>
+            )}
           </DialogTitle>
         </DialogHeader>
 
@@ -144,6 +226,87 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
             </div>
           </div>
         </div>
+
+        {paymentMode ? (
+          /* Payment Form */
+          <div className="space-y-4">
+            <div className="bg-yellow-50 dark:bg-yellow-900/20 p-4 rounded-lg border border-yellow-200 dark:border-yellow-800">
+              <div className="flex items-center space-x-2 text-yellow-800 dark:text-yellow-200">
+                <AlertCircle className="h-4 w-4" />
+                <span className="text-sm font-medium">Payment Required</span>
+              </div>
+              <p className="text-sm text-yellow-700 dark:text-yellow-300 mt-1">
+                Your appointment slot is reserved. Complete payment to confirm your booking.
+              </p>
+            </div>
+
+            <div className="bg-blue-50 dark:bg-blue-900/20 p-4 rounded-lg border border-blue-200 dark:border-blue-800">
+              <div className="flex items-center space-x-2 text-blue-800 dark:text-blue-200">
+                <CreditCard className="h-4 w-4" />
+                <span className="text-sm font-medium">Sandbox Payment (Test Mode)</span>
+              </div>
+              <p className="text-sm text-blue-700 dark:text-blue-300 mt-1">
+                This is a test payment. Your card will not be charged.
+              </p>
+            </div>
+
+            <form onSubmit={handlePayment} className="space-y-4">
+              <div>
+                <Label htmlFor="cardNumber">Card Number (Test)</Label>
+                <Input
+                  id="cardNumber"
+                  placeholder="4111 1111 1111 1111"
+                  value={paymentCardNumber}
+                  onChange={(e) => setPaymentCardNumber(e.target.value)}
+                  data-testid="input-card-number"
+                />
+              </div>
+
+              <div className="grid grid-cols-2 gap-4">
+                <div>
+                  <Label htmlFor="expiry">Expiry Date</Label>
+                  <Input
+                    id="expiry"
+                    placeholder="MM/YY"
+                    value={paymentExpiry}
+                    onChange={(e) => setPaymentExpiry(e.target.value)}
+                    data-testid="input-card-expiry"
+                  />
+                </div>
+                <div>
+                  <Label htmlFor="cvv">CVV</Label>
+                  <Input
+                    id="cvv"
+                    placeholder="123"
+                    value={paymentCvv}
+                    onChange={(e) => setPaymentCvv(e.target.value)}
+                    data-testid="input-card-cvv"
+                  />
+                </div>
+              </div>
+
+              <div className="flex items-center space-x-2 pt-4">
+                <Button 
+                  type="button" 
+                  variant="outline" 
+                  onClick={handleBackToBooking}
+                  data-testid="button-back-to-booking"
+                >
+                  ← Back to Booking
+                </Button>
+                <Button 
+                  type="submit" 
+                  disabled={processPaymentMutation.isPending}
+                  className="flex-1"
+                  data-testid="button-complete-payment"
+                >
+                  {processPaymentMutation.isPending ? 'Processing...' : `Pay $${(paymentMode.amount / 100).toFixed(2)}`}
+                </Button>
+              </div>
+            </form>
+          </div>
+        ) : (
+          /* Booking Form */
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
@@ -265,6 +428,7 @@ export default function BookingModal({ service, isOpen, onClose }: BookingModalP
             </Button>
           </DialogFooter>
         </form>
+        )}
       </DialogContent>
     </Dialog>
   );

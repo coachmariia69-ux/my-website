@@ -241,6 +241,7 @@ export async function registerRoutes(app: Express): Promise<Server> {
       const result = await storage.createBookingWithConflictCheck({
         ...bookingData,
         totalAmount: service.price,
+        status: "payment_required" // Require payment to confirm
       }, service, config);
 
       if (!result.success) {
@@ -293,13 +294,42 @@ export async function registerRoutes(app: Express): Promise<Server> {
         return res.status(404).json({ error: "Service not found" });
       }
 
-      // Create or retrieve customer in Square
+      // Format phone number for Square API (E.164 format)
+      const formatPhoneForSquare = (phone: string | null): string | undefined => {
+        console.log('[Payment Debug] Original phone:', phone);
+        if (!phone) return undefined;
+        // Remove all non-digit characters
+        const digits = phone.replace(/\D/g, '');
+        console.log('[Payment Debug] Extracted digits:', digits);
+        
+        let formatted: string | undefined;
+        // Add +1 prefix for US numbers if not already present
+        if (digits.length === 10) {
+          formatted = `+1${digits}`;
+        } else if (digits.length === 11 && digits.startsWith('1')) {
+          formatted = `+${digits}`;
+        } else {
+          // Return undefined for invalid formats to avoid API errors
+          formatted = undefined;
+        }
+        
+        console.log('[Payment Debug] Formatted phone:', formatted);
+        return formatted;
+      };
+
+      const formattedPhone = formatPhoneForSquare(booking.clientPhone);
+      console.log('[Payment Debug] Booking phone:', booking.clientPhone);
+      console.log('[Payment Debug] Final formatted phone for Square:', formattedPhone);
+
+      // Create or retrieve customer in Square (without phone for now to avoid validation issues)
       const customerResult = await createOrRetrieveCustomer(
         booking.clientEmail,
         booking.clientName.split(' ')[0], // First name
         booking.clientName.split(' ').slice(1).join(' '), // Last name
-        booking.clientPhone || undefined
+        undefined // Skip phone number for now to avoid Square validation issues
       );
+
+      console.log('[Payment Debug] Customer creation result:', customerResult);
 
       if (!customerResult.success) {
         return res.status(400).json({ error: customerResult.error });
@@ -331,12 +361,31 @@ export async function registerRoutes(app: Express): Promise<Server> {
         squarePaymentId: paymentResult.payment?.id || null
       });
 
-      res.json({
+      // Convert any BigInt values to strings recursively for JSON serialization
+      const convertBigIntToString = (obj: any): any => {
+        if (obj === null || obj === undefined) return obj;
+        if (typeof obj === 'bigint') return obj.toString();
+        if (typeof obj === 'object') {
+          if (Array.isArray(obj)) {
+            return obj.map(convertBigIntToString);
+          }
+          const result: any = {};
+          for (const [key, value] of Object.entries(obj)) {
+            result[key] = convertBigIntToString(value);
+          }
+          return result;
+        }
+        return obj;
+      };
+
+      const safeResponse = convertBigIntToString({
         success: true,
         booking: updatedBooking,
         payment: paymentResult.payment,
         receiptUrl: paymentResult.receiptUrl
       });
+
+      res.json(safeResponse);
     } catch (error) {
       console.error("Error processing payment:", error);
       res.status(500).json({ error: "Failed to process payment" });

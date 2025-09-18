@@ -353,13 +353,15 @@ export class MemStorage implements IStorage {
       updatedAt: new Date(),
     };
     
-    // Initialize default business hours (Mon-Fri 9am-5pm)
+    // Initialize default business hours (Mon-Sun 9am-5pm)
     const defaultHours: BusinessHour[] = [
       { id: "1", weekday: 1, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Monday
       { id: "2", weekday: 2, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Tuesday
       { id: "3", weekday: 3, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Wednesday
       { id: "4", weekday: 4, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Thursday
       { id: "5", weekday: 5, startTime: "09:00", endTime: "17:00", isActive: true, createdAt: new Date() }, // Friday
+      { id: "6", weekday: 6, startTime: "10:00", endTime: "16:00", isActive: true, createdAt: new Date() }, // Saturday (shorter hours)
+      { id: "7", weekday: 0, startTime: "10:00", endTime: "16:00", isActive: true, createdAt: new Date() }, // Sunday (shorter hours)
     ];
     
     defaultHours.forEach(hour => this.businessHours.set(hour.id, hour));

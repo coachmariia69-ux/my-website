@@ -72,6 +72,40 @@ export const contacts = pgTable("contacts", {
   createdAt: timestamp("created_at").default(sql`now()`),
 });
 
+// Availability settings (global scheduling configuration)
+export const availabilitySettings = pgTable("availability_settings", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  timeZone: text("time_zone").notNull().default("America/New_York"),
+  slotInterval: integer("slot_interval").notNull().default(30), // Minutes between available slots
+  bufferBeforeMin: integer("buffer_before_min").notNull().default(15), // Buffer before appointments
+  bufferAfterMin: integer("buffer_after_min").notNull().default(15), // Buffer after appointments
+  leadTimeHours: integer("lead_time_hours").notNull().default(24), // Minimum hours in advance
+  advanceBookingDays: integer("advance_booking_days").notNull().default(30), // Maximum days in advance
+  createdAt: timestamp("created_at").default(sql`now()`),
+  updatedAt: timestamp("updated_at").default(sql`now()`),
+});
+
+// Business hours (weekly schedule)
+export const businessHours = pgTable("business_hours", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  weekday: integer("weekday").notNull(), // 0 = Sunday, 1 = Monday, etc.
+  startTime: text("start_time").notNull(), // Format: "09:00"
+  endTime: text("end_time").notNull(), // Format: "17:00"
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`now()`),
+});
+
+// Blocked times (vacations, personal appointments, etc.)
+export const blockedTimes = pgTable("blocked_times", {
+  id: varchar("id").primaryKey().default(sql`gen_random_uuid()`),
+  title: text("title").notNull(), // e.g., "Vacation", "Personal appointment"
+  startTime: timestamp("start_time").notNull(),
+  endTime: timestamp("end_time").notNull(),
+  allDay: boolean("all_day").notNull().default(false),
+  isActive: boolean("is_active").notNull().default(true),
+  createdAt: timestamp("created_at").default(sql`now()`),
+});
+
 // Schema exports
 export const insertServiceSchema = createInsertSchema(services).omit({
   id: true,
@@ -104,6 +138,22 @@ export const insertContactSchema = createInsertSchema(contacts).omit({
   status: true,
 });
 
+export const insertAvailabilitySettingsSchema = createInsertSchema(availabilitySettings).omit({
+  id: true,
+  createdAt: true,
+  updatedAt: true,
+});
+
+export const insertBusinessHoursSchema = createInsertSchema(businessHours).omit({
+  id: true,
+  createdAt: true,
+});
+
+export const insertBlockedTimeSchema = createInsertSchema(blockedTimes).omit({
+  id: true,
+  createdAt: true,
+});
+
 // Types
 export type Service = typeof services.$inferSelect;
 export type InsertService = z.infer<typeof insertServiceSchema>;
@@ -115,3 +165,9 @@ export type EventBooking = typeof eventBookings.$inferSelect;
 export type InsertEventBooking = z.infer<typeof insertEventBookingSchema>;
 export type Contact = typeof contacts.$inferSelect;
 export type InsertContact = z.infer<typeof insertContactSchema>;
+export type AvailabilitySettings = typeof availabilitySettings.$inferSelect;
+export type InsertAvailabilitySettings = z.infer<typeof insertAvailabilitySettingsSchema>;
+export type BusinessHour = typeof businessHours.$inferSelect;
+export type InsertBusinessHour = z.infer<typeof insertBusinessHoursSchema>;
+export type BlockedTime = typeof blockedTimes.$inferSelect;
+export type InsertBlockedTime = z.infer<typeof insertBlockedTimeSchema>;

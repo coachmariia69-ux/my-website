@@ -11,7 +11,7 @@ export default function Footer() {
   };
 
   const handleInstagram = () => {
-    window.open('https://instagram.com/your_username', '_blank');
+    window.open('https://www.instagram.com/inner_glow_connection/?hl=en', '_blank');
   };
 
   return (

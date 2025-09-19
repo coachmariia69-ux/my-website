@@ -68,10 +68,26 @@ export default function Events() {
     }
   ];
 
-  const handleBookEvent = (eventId: string) => {
-    setSelectedEvent(eventId);
-    console.log('Booking event:', eventId);
-    // TODO: Implement event booking flow
+  const handleContactEvent = (eventTitle: string) => {
+    // Create mailto link for contacting about specific event
+    const emailSubject = `${eventTitle} - Event Registration Inquiry`;
+    const emailBody = `Hi Mariia,
+
+I'm interested in registering for the following event:
+${eventTitle}
+
+Could you please provide more details about:
+- Registration process
+- What to expect during the event
+- Any preparation needed
+- Payment options
+
+I'd love to join this session and learn more about the experience.
+
+Thank you!`;
+
+    const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+    window.location.href = mailtoLink;
   };
 
   const formatPrice = (priceInCents: number) => {
@@ -218,11 +234,10 @@ export default function Events() {
                   <CardFooter>
                     <Button 
                       className="w-full" 
-                      onClick={() => handleBookEvent(event.id)}
-                      disabled={event.currentAttendees >= event.capacity}
-                      data-testid={`button-book-event-${event.id}`}
+                      onClick={() => handleContactEvent(event.title)}
+                      data-testid={`button-contact-event-${event.id}`}
                     >
-                      {event.currentAttendees >= event.capacity ? 'Event Full' : 'Register Now'}
+                      Contact to Register
                     </Button>
                   </CardFooter>
                 </Card>

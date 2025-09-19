@@ -24,51 +24,51 @@ export default function ContactSection() {
               </h3>
               <div className="space-y-6">
                 <div className="flex items-start space-x-4">
-                  <div className="bg-rose-100 dark:bg-rose-900/30 p-3 rounded-lg">
-                    <Phone className="h-6 w-6 text-rose-600" />
+                  <div className="bg-accent p-3 rounded-lg">
+                    <Phone className="h-6 w-6 text-primary" />
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground mb-1">Phone</h4>
                     <p className="text-muted-foreground">Call or text for questions</p>
                     <a 
-                      href="tel:+1234567890" 
-                      className="text-rose-600 hover:text-rose-700 font-medium"
+                      href="tel:+17542801469" 
+                      className="text-primary hover:text-primary/80 font-medium"
                     >
-                      (555) 123-4567
+                      (754) 280-1469
                     </a>
                   </div>
                 </div>
 
                 <div className="flex items-start space-x-4">
-                  <div className="bg-rose-100 dark:bg-rose-900/30 p-3 rounded-lg">
-                    <Mail className="h-6 w-6 text-rose-600" />
+                  <div className="bg-accent p-3 rounded-lg">
+                    <Mail className="h-6 w-6 text-primary" />
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground mb-1">Email</h4>
                     <p className="text-muted-foreground">Best for detailed inquiries</p>
                     <a 
-                      href="mailto:hello@mariiacoaching.com" 
-                      className="text-rose-600 hover:text-rose-700 font-medium"
+                      href="mailto:coachmariia69@gmail.com" 
+                      className="text-primary hover:text-primary/80 font-medium"
                     >
-                      hello@mariiacoaching.com
+                      coachmariia69@gmail.com
                     </a>
                   </div>
                 </div>
 
                 <div className="flex items-start space-x-4">
-                  <div className="bg-rose-100 dark:bg-rose-900/30 p-3 rounded-lg">
-                    <MapPin className="h-6 w-6 text-rose-600" />
+                  <div className="bg-accent p-3 rounded-lg">
+                    <MapPin className="h-6 w-6 text-primary" />
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground mb-1">Location</h4>
-                    <p className="text-muted-foreground">Serving the greater area</p>
-                    <p className="text-muted-foreground">Miami, FL</p>
+                    <p className="text-muted-foreground">Serving South Florida</p>
+                    <p className="text-muted-foreground">Miami, Broward, Palm Beach areas</p>
                   </div>
                 </div>
 
                 <div className="flex items-start space-x-4">
-                  <div className="bg-rose-100 dark:bg-rose-900/30 p-3 rounded-lg">
-                    <Clock className="h-6 w-6 text-rose-600" />
+                  <div className="bg-accent p-3 rounded-lg">
+                    <Clock className="h-6 w-6 text-primary" />
                   </div>
                   <div>
                     <h4 className="font-semibold text-foreground mb-1">Response Time</h4>
@@ -88,8 +88,29 @@ export default function ContactSection() {
               </h3>
               <form className="space-y-6" onSubmit={(e) => {
                 e.preventDefault();
-                // For now, just show an alert - you can implement actual form submission later
-                alert('Thank you for your message! I\'ll get back to you within 24 hours.');
+                // Create email content
+                const formData = new FormData(e.target as HTMLFormElement);
+                const name = formData.get('name');
+                const email = formData.get('email');
+                const service = formData.get('service');
+                const message = formData.get('message');
+                
+                const emailSubject = service ? `${service} - Inquiry from ${name}` : `General Inquiry from ${name}`;
+                const emailBody = `
+Contact Information:
+Name: ${name}
+Email: ${email}
+Service Interest: ${service || 'General inquiry'}
+
+Message:
+${message}
+                `.trim();
+
+                // Create mailto link
+                const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+                window.location.href = mailtoLink;
+                
+                alert('Your email client should open with the pre-filled message. Please send when ready.');
               }}>
                 <div>
                   <label htmlFor="name" className="block text-sm font-medium text-foreground mb-2">
@@ -98,8 +119,9 @@ export default function ContactSection() {
                   <input
                     type="text"
                     id="name"
+                    name="name"
                     required
-                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-rose-600 focus:border-transparent bg-background text-foreground"
+                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent bg-background text-foreground"
                     placeholder="Enter your name"
                   />
                 </div>
@@ -111,8 +133,9 @@ export default function ContactSection() {
                   <input
                     type="email"
                     id="email"
+                    name="email"
                     required
-                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-rose-600 focus:border-transparent bg-background text-foreground"
+                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent bg-background text-foreground"
                     placeholder="Enter your email"
                   />
                 </div>
@@ -123,16 +146,17 @@ export default function ContactSection() {
                   </label>
                   <select
                     id="service"
-                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-rose-600 focus:border-transparent bg-background text-foreground"
+                    name="service"
+                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent bg-background text-foreground"
                   >
                     <option value="">Select a service (optional)</option>
-                    <option value="bachelorette">Bachelorette Parties</option>
-                    <option value="birthday">Birthday Celebrations</option>
-                    <option value="girls-night">Girls Night</option>
-                    <option value="friday-group">Friday Group Events</option>
-                    <option value="consultation">One-on-One Consultation</option>
-                    <option value="kegel-training">Online Kegel Training</option>
-                    <option value="custom">Custom Package</option>
+                    <option value="Bachelorette Parties">Bachelorette Parties</option>
+                    <option value="Birthday Celebrations">Birthday Celebrations</option>
+                    <option value="Girls Night">Girls Night</option>
+                    <option value="Friday Group Events">Friday Group Events</option>
+                    <option value="One-on-One Consultation">One-on-One Consultation</option>
+                    <option value="Online Kegel Training">Online Kegel Training</option>
+                    <option value="Custom Package">Custom Package</option>
                   </select>
                 </div>
 
@@ -142,16 +166,17 @@ export default function ContactSection() {
                   </label>
                   <textarea
                     id="message"
+                    name="message"
                     required
                     rows={5}
-                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-rose-600 focus:border-transparent bg-background text-foreground resize-vertical"
+                    className="w-full px-4 py-3 border border-input rounded-lg focus:ring-2 focus:ring-primary focus:border-transparent bg-background text-foreground resize-vertical"
                     placeholder="Tell me about what you're looking for, your event details, or any questions you have..."
                   />
                 </div>
 
                 <button
                   type="submit"
-                  className="w-full bg-rose-600 hover:bg-rose-700 text-white font-medium py-3 px-6 rounded-lg transition-colors hover-elevate"
+                  className="w-full bg-primary hover:bg-primary/90 text-primary-foreground font-medium py-3 px-6 rounded-lg transition-colors hover-elevate"
                 >
                   Send Message
                 </button>
@@ -162,7 +187,7 @@ export default function ContactSection() {
 
         {/* Additional Call to Action */}
         <div className="text-center mt-16">
-          <div className="bg-gradient-to-r from-rose-50 to-pink-50 dark:from-rose-950/20 dark:to-pink-950/20 p-8 rounded-xl border border-rose-200 dark:border-rose-800">
+          <div className="bg-accent/30 p-8 rounded-xl border border-accent">
             <h3 className="text-xl font-semibold text-foreground mb-3">
               Not Sure Which Service is Right for You?
             </h3>
@@ -171,8 +196,8 @@ export default function ContactSection() {
               choose the perfect experience - or we can create something completely unique together.
             </p>
             <a 
-              href="tel:+1234567890"
-              className="inline-flex items-center bg-rose-600 hover:bg-rose-700 text-white font-medium px-6 py-3 rounded-lg transition-colors hover-elevate"
+              href="tel:+17542801469"
+              className="inline-flex items-center bg-primary hover:bg-primary/90 text-primary-foreground font-medium px-6 py-3 rounded-lg transition-colors hover-elevate"
             >
               <Phone className="h-4 w-4 mr-2" />
               Call for a Free Consultation

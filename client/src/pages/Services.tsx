@@ -1,5 +1,4 @@
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
 import { Button } from '@/components/ui/button';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
@@ -9,96 +8,141 @@ interface Service {
   id: string;
   title: string;
   description: string;
-  price: number;
-  duration: number;
+  price: string;
+  duration: string;
   features: string[];
   isPopular?: boolean;
-  isActive: boolean;
 }
 
 export default function Services() {
   const [selectedService, setSelectedService] = useState<string | null>(null);
 
-  const { data: services = [], isLoading, error } = useQuery<Service[]>({
-    queryKey: ['/api/services'],
-  });
+  // Use the same service data as the homepage
+  const services: Service[] = [
+    {
+      id: "bachelorette",
+      title: "Bachelorette Parties",
+      description: "A fun, educational celebration focused on intimacy, connection, and empowerment.",
+      duration: "2 hours",
+      price: "from $650.00",
+      features: [
+        "Interactive workshops",
+        "Games and activities", 
+        "Personalized advice",
+        "Party favors included",
+        "Up to 8 participants",
+        "*Additional participants for an extra fee (please contact)"
+      ],
+      isPopular: true
+    },
+    {
+      id: "birthday",
+      title: "Birthday Celebrations",
+      description: "Transform your special day into a journey of self-discovery and empowerment.",
+      duration: "2 hours", 
+      price: "from $600.00",
+      features: [
+        "Customized experience",
+        "Interactive sessions",
+        "Celebratory atmosphere", 
+        "Take-home gifts",
+        "Up to 6 participants",
+        "*Additional participants for an extra fee (please contact)"
+      ],
+      isPopular: false
+    },
+    {
+      id: "girls-night",
+      title: "Girls Night",
+      description: "Turn an ordinary night into something extraordinary. Gather your girlfriends for a cozy, laughter-filled evening where we mix learning, games, and connection for a night you won't forget.",
+      duration: "1 hour",
+      price: "from $350",
+      features: [
+        "Fun group activities and games",
+        "Guided discussions on intimacy and self-discovery", 
+        "Relaxed, celebratory atmosphere",
+        "Take-home resources",
+        "Up to 6 participants",
+        "*Additional participants for an extra fee (please contact)"
+      ],
+      isPopular: false
+    },
+    {
+      id: "friday-group",
+      title: "Friday Group Events", 
+      description: "Join other women in a supportive environment to explore intimacy and connection.",
+      duration: "1.5 hours",
+      price: "from $45.00",
+      features: [
+        "Group discussion & activities",
+        "Safe, supportive environment",
+        "Light refreshments included", 
+        "Take-home resources"
+      ],
+      isPopular: false
+    },
+    {
+      id: "consultation", 
+      title: "One-on-One Consultation",
+      description: "Personalized guidance to help you rediscover intimacy and strengthen your relationship.",
+      duration: "1 hour",
+      price: "$150",
+      features: [
+        "Private consultation session",
+        "Personalized action plan",
+        "Follow-up resources"
+      ],
+      isPopular: false
+    },
+    {
+      id: "kegel-training",
+      title: "Online Kegel Training", 
+      description: "A guided online program to strengthen your pelvic floor, enhance intimacy, and boost confidence.",
+      duration: "1 hour",
+      price: "$60",
+      features: [
+        "Live online training session",
+        "Tailored exercises for your level", 
+        "Progress tracking & improvement plan"
+      ],
+      isPopular: false
+    },
+    {
+      id: "custom",
+      title: "Custom Package",
+      description: "Every situation is unique. Let's create something special that's perfectly tailored to your needs and occasion.",
+      duration: "Varies",
+      price: "Contact for pricing",
+      features: [
+        "Completely customized experience",
+        "Flexible scheduling",
+        "Tailored to your specific needs",
+        "Perfect for unique celebrations"
+      ],
+      isPopular: false
+    }
+  ];
 
-  const handleBookService = (serviceId: string) => {
-    setSelectedService(serviceId);
-    console.log('Booking service:', serviceId);
-    // TODO: Implement booking flow
+  const handleContactService = (serviceTitle: string) => {
+    // Create mailto link for contacting about specific service
+    const emailSubject = `${serviceTitle} - Service Inquiry`;
+    const emailBody = `Hi Mariia,
+
+I'm interested in learning more about your ${serviceTitle} service.
+
+Could you please provide more details about:
+- Pricing and packages available
+- Scheduling options
+- What to expect during the session
+
+I'd love to discuss how this service might be right for me.
+
+Thank you!`;
+
+    const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+    window.location.href = mailtoLink;
   };
 
-  const formatPrice = (priceInCents: number) => {
-    if (priceInCents === 0) return 'Contact for pricing';
-    return new Intl.NumberFormat('en-US', { 
-      style: 'currency', 
-      currency: 'USD' 
-    }).format(priceInCents / 100);
-  };
-
-  const formatDuration = (duration: number) => {
-    return duration === 60 ? '1 hour' : `${duration} minutes`;
-  };
-
-  if (isLoading) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <div className="text-center">
-            <div className="animate-pulse">
-              <div className="h-8 bg-muted rounded w-64 mx-auto mb-4"></div>
-              <div className="h-4 bg-muted rounded w-96 mx-auto mb-8"></div>
-            </div>
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {[1, 2, 3].map((i) => (
-                <Card key={i} className="animate-pulse">
-                  <CardHeader>
-                    <div className="h-6 bg-muted rounded mb-2"></div>
-                    <div className="h-4 bg-muted rounded mb-4"></div>
-                    <div className="h-8 bg-muted rounded w-24"></div>
-                  </CardHeader>
-                  <CardContent>
-                    <div className="space-y-2">
-                      <div className="h-4 bg-muted rounded"></div>
-                      <div className="h-4 bg-muted rounded"></div>
-                      <div className="h-4 bg-muted rounded"></div>
-                    </div>
-                  </CardContent>
-                </Card>
-              ))}
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
-
-  if (error) {
-    return (
-      <div className="min-h-screen bg-background">
-        <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-16">
-          <div className="text-center">
-            <Heart className="h-12 w-12 text-primary mx-auto mb-4" />
-            <h2 className="text-2xl font-serif font-bold text-foreground mb-4">
-              Unable to Load Services
-            </h2>
-            <p className="text-muted-foreground mb-8">
-              We're having trouble connecting to our services. Please contact Mariia directly for booking and pricing information.
-            </p>
-            <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
-              <Button asChild data-testid="button-call-mariia">
-                <a href="tel:+17542801469">Call (754) 280-1469</a>
-              </Button>
-              <Button variant="outline" asChild data-testid="button-email-mariia">
-                <a href="mailto:coachmariia69@gmail.com">Email Mariia</a>
-              </Button>
-            </div>
-          </div>
-        </div>
-      </div>
-    );
-  }
 
   return (
     <div className="min-h-screen bg-background">
@@ -118,30 +162,8 @@ export default function Services() {
       {/* Services Grid */}
       <section className="py-16">
         <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
-          {services.length === 0 ? (
-            <div className="text-center py-16">
-              <Heart className="h-16 w-16 text-primary mx-auto mb-6" />
-              <h2 className="text-2xl font-serif font-bold text-foreground mb-4">
-                Services Coming Soon
-              </h2>
-              <p className="text-muted-foreground mb-8 max-w-2xl mx-auto">
-                Mariia is currently setting up her service offerings. 
-                In the meantime, please reach out directly to discuss your needs and schedule a consultation.
-              </p>
-              <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
-                <Button size="lg" asChild data-testid="button-contact-consultation">
-                  <a href="mailto:coachmariia69@gmail.com?subject=Consultation Request">
-                    Schedule Consultation
-                  </a>
-                </Button>
-                <Button variant="outline" size="lg" asChild data-testid="button-call-consultation">
-                  <a href="tel:+17542801469">Call (754) 280-1469</a>
-                </Button>
-              </div>
-            </div>
-          ) : (
-            <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
-              {services.filter(service => service.isActive).map((service) => (
+          <div className="grid md:grid-cols-2 lg:grid-cols-3 gap-8">
+            {services.map((service) => (
                 <Card 
                   key={service.id} 
                   className={`relative hover-elevate ${service.isPopular ? 'ring-2 ring-primary' : ''}`}
@@ -163,11 +185,11 @@ export default function Services() {
                     </CardDescription>
                     <div className="flex items-center justify-between pt-2">
                       <div className="text-2xl font-bold text-primary" data-testid={`text-service-price-${service.id}`}>
-                        {formatPrice(service.price)}
+                        {service.price}
                       </div>
                       <div className="flex items-center text-sm text-muted-foreground" data-testid={`text-service-duration-${service.id}`}>
                         <Clock className="w-4 h-4 mr-1" />
-                        {formatDuration(service.duration)}
+                        {service.duration}
                       </div>
                     </div>
                   </CardHeader>
@@ -187,16 +209,15 @@ export default function Services() {
                     <Button 
                       className="w-full" 
                       variant={service.isPopular ? "default" : "outline"}
-                      onClick={() => handleBookService(service.id)}
-                      data-testid={`button-book-service-${service.id}`}
+                      onClick={() => handleContactService(service.title)}
+                      data-testid={`button-contact-service-${service.id}`}
                     >
-                      Book This Service
+                      Contact Me
                     </Button>
                   </CardFooter>
                 </Card>
               ))}
-            </div>
-          )}
+          </div>
 
           {/* Contact CTA */}
           <div className="mt-16 text-center">

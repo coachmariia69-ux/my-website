@@ -28,10 +28,10 @@ export default function Events() {
       id: 'friday-group-1',
       title: 'Friday Group Session: Building Intimacy',
       description: 'Join other women in a supportive environment to explore intimacy, build confidence, and share experiences. This weekly group provides a safe space for growth and connection.',
-      date: '2025-01-24',
+      date: 'Friday',
       time: '7:00 PM',
       duration: 90,
-      location: 'Virtual (Zoom)',
+      location: 'In-person - Contact for location',
       capacity: 8,
       currentAttendees: 5,
       price: 4500, // $45
@@ -42,10 +42,10 @@ export default function Events() {
       id: 'friday-group-2',
       title: 'Friday Group Session: Self-Love & Confidence',
       description: 'A supportive weekly gathering for women to explore self-love, build confidence, and share experiences in a safe, judgment-free environment.',
-      date: '2025-01-31',
+      date: 'Friday',
       time: '7:00 PM',
       duration: 90,
-      location: 'Virtual (Zoom)',
+      location: 'In-person - Contact for location',
       capacity: 8,
       currentAttendees: 3,
       price: 4500, // $45
@@ -56,10 +56,10 @@ export default function Events() {
       id: 'friday-group-3',
       title: 'Friday Group Session: Relationship Harmony',
       description: 'Join other women in exploring communication, intimacy, and creating lasting harmony in your relationships. A supportive space for growth and connection.',
-      date: '2025-02-07',
+      date: 'Friday',
       time: '7:00 PM',
       duration: 90,
-      location: 'Virtual (Zoom)',
+      location: 'In-person - Contact for location',
       capacity: 8,
       currentAttendees: 2,
       price: 4500, // $45
@@ -98,13 +98,8 @@ Thank you!`;
   };
 
   const formatDate = (dateString: string) => {
-    const date = new Date(dateString);
-    return date.toLocaleDateString('en-US', { 
-      weekday: 'long', 
-      year: 'numeric', 
-      month: 'long', 
-      day: 'numeric' 
-    });
+    // Since we're using "Friday" instead of actual dates, just return it directly
+    return dateString;
   };
 
   const getEventTypeColor = (type: Event['type']) => {
@@ -255,9 +250,9 @@ Thank you!`;
                     Join Our Friday Group Sessions
                   </h2>
                   <p className="text-muted-foreground max-w-3xl mx-auto">
-                    Every Friday evening, women gather virtually to support each other's journey toward 
+                    Every Friday evening, women gather in-person to support each other's journey toward 
                     greater intimacy and self-confidence. These sessions provide a safe, judgment-free 
-                    space to share, learn, and grow together.
+                    space to share, learn, and grow together. Contact for location details.
                   </p>
                 </div>
 
@@ -273,7 +268,7 @@ Thank you!`;
                     <Clock className="h-8 w-8 text-primary mx-auto mb-2" />
                     <h3 className="font-semibold text-foreground mb-2">Weekly Sessions</h3>
                     <p className="text-sm text-muted-foreground">
-                      Every Friday 7:00 PM EST, 90 minutes of focused growth
+                      Every Friday 7:00 PM, 90 minutes of focused growth
                     </p>
                   </div>
                   <div>

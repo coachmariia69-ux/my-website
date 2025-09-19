@@ -139,7 +139,7 @@ I'd love to discuss how this service might be right for me.
 
 Thank you!`;
 
-    const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+    const mailtoLink = `mailto:mariiainnerglow@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
     window.location.href = mailtoLink;
   };
 
@@ -230,7 +230,7 @@ Thank you!`;
               </p>
               <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
                 <Button size="lg" asChild data-testid="button-free-consultation">
-                  <a href="mailto:coachmariia69@gmail.com?subject=Free Consultation Request">
+                  <a href="mailto:mariiainnerglow@gmail.com?subject=Free Consultation Request">
                     Schedule Free Consultation
                   </a>
                 </Button>

@@ -3,7 +3,7 @@ import { Link } from 'wouter';
 
 export default function Footer() {
   const handleEmail = () => {
-    window.location.href = 'mailto:coachmariia69@gmail.com?subject=Intimacy Coaching Inquiry';
+    window.location.href = 'mailto:mariiainnerglow@gmail.com?subject=Intimacy Coaching Inquiry';
   };
 
   const handlePhone = () => {
@@ -83,7 +83,7 @@ export default function Footer() {
                 data-testid="button-footer-email"
               >
                 <Mail className="h-4 w-4" />
-                <span>coachmariia69@gmail.com</span>
+                <span>mariiainnerglow@gmail.com</span>
               </button>
               <button
                 onClick={handleInstagram}

@@ -86,7 +86,7 @@ I'd love to join this session and learn more about the experience.
 
 Thank you!`;
 
-    const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+    const mailtoLink = `mailto:mariiainnerglow@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
     window.location.href = mailtoLink;
   };
 
@@ -152,7 +152,7 @@ Thank you!`;
               </p>
               <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
                 <Button size="lg" asChild data-testid="button-notify-events">
-                  <a href="mailto:coachmariia69@gmail.com?subject=Event Notifications Request">
+                  <a href="mailto:mariiainnerglow@gmail.com?subject=Event Notifications Request">
                     Get Event Updates
                   </a>
                 </Button>
@@ -282,7 +282,7 @@ Thank you!`;
 
                 <div className="mt-8 text-center">
                   <Button size="lg" asChild data-testid="button-friday-group-info">
-                    <a href="mailto:coachmariia69@gmail.com?subject=Friday Group Sessions - More Info">
+                    <a href="mailto:mariiainnerglow@gmail.com?subject=Friday Group Sessions - More Info">
                       Learn More About Friday Groups
                     </a>
                   </Button>
@@ -303,7 +303,7 @@ Thank you!`;
               </p>
               <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
                 <Button size="lg" asChild data-testid="button-private-workshop">
-                  <a href="mailto:coachmariia69@gmail.com?subject=Private Workshop Request">
+                  <a href="mailto:mariiainnerglow@gmail.com?subject=Private Workshop Request">
                     <Mail className="w-4 h-4 mr-2" />
                     Request Private Workshop
                   </a>

@@ -44,7 +44,7 @@ ${formData.message}
     `.trim();
 
     // Create mailto link
-    const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+    const mailtoLink = `mailto:mariiainnerglow@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
     
     // Open email client
     window.location.href = mailtoLink;

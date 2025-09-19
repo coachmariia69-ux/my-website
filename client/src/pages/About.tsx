@@ -36,7 +36,7 @@ export default function About() {
               </div>
               <div className="mt-8 space-y-4 sm:space-y-0 sm:space-x-4 sm:flex">
                 <Button size="lg" asChild data-testid="button-schedule-consultation">
-                  <a href="mailto:coachmariia69@gmail.com?subject=Consultation Request">
+                  <a href="mailto:mariiainnerglow@gmail.com?subject=Consultation Request">
                     Schedule Free Consultation
                   </a>
                 </Button>
@@ -252,7 +252,7 @@ export default function About() {
           <div className="space-y-6">
             <div className="space-y-4 sm:space-y-0 sm:space-x-4 sm:flex sm:justify-center">
               <Button size="lg" asChild data-testid="button-free-consultation-about">
-                <a href="mailto:coachmariia69@gmail.com?subject=Free Consultation - About Mariia">
+                <a href="mailto:mariiainnerglow@gmail.com?subject=Free Consultation - About Mariia">
                   <Mail className="w-4 h-4 mr-2" />
                   Schedule Free Consultation
                 </a>

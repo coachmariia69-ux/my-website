@@ -47,10 +47,10 @@ export default function ContactSection() {
                     <h4 className="font-semibold text-foreground mb-1">Email</h4>
                     <p className="text-muted-foreground">Best for detailed inquiries</p>
                     <a 
-                      href="mailto:coachmariia69@gmail.com" 
+                      href="mailto:mariiainnerglow@gmail.com" 
                       className="text-primary hover:text-primary/80 font-medium"
                     >
-                      coachmariia69@gmail.com
+                      mariiainnerglow@gmail.com
                     </a>
                   </div>
                 </div>
@@ -107,7 +107,7 @@ ${message}
                 `.trim();
 
                 // Create mailto link
-                const mailtoLink = `mailto:coachmariia69@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
+                const mailtoLink = `mailto:mariiainnerglow@gmail.com?subject=${encodeURIComponent(emailSubject)}&body=${encodeURIComponent(emailBody)}`;
                 window.location.href = mailtoLink;
                 
                 alert('Your email client should open with the pre-filled message. Please send when ready.');

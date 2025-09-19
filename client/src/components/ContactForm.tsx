@@ -73,7 +73,7 @@ export default function ContactForm() {
   };
 
   const handleEmail = () => {
-    window.location.href = 'mailto:coachmariia69@gmail.com?subject=Intimacy Coaching Inquiry';
+    window.location.href = 'mailto:mariiainnerglow@gmail.com?subject=Intimacy Coaching Inquiry';
   };
 
   const handlePhone = () => {
@@ -190,7 +190,7 @@ export default function ContactForm() {
                     <div>
                       <div className="font-medium">Direct Email</div>
                       <div className="text-sm text-muted-foreground">
-                        coachmariia69@gmail.com
+                        mariiainnerglow@gmail.com
                       </div>
                     </div>
                   </button>

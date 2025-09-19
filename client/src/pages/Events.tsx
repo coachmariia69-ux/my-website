@@ -22,13 +22,13 @@ interface Event {
 export default function Events() {
   const [selectedEvent, setSelectedEvent] = useState<string | null>(null);
 
-  // For now, we'll use mock data since events aren't in Square
+  // Friday Group Events only
   const mockEvents: Event[] = [
     {
       id: 'friday-group-1',
       title: 'Friday Group Session: Building Intimacy',
       description: 'Join other women in a supportive environment to explore intimacy, build confidence, and share experiences. This weekly group provides a safe space for growth and connection.',
-      date: '2025-01-17',
+      date: '2025-01-24',
       time: '7:00 PM',
       duration: 90,
       location: 'Virtual (Zoom)',
@@ -39,32 +39,32 @@ export default function Events() {
       type: 'group_session'
     },
     {
-      id: 'workshop-relationship-harmony',
-      title: 'Couples Workshop: Creating Relationship Harmony',
-      description: 'A transformative workshop for couples ready to deepen their connection and intimacy. Learn communication techniques, intimacy exercises, and tools for lasting harmony.',
-      date: '2025-01-25',
-      time: '2:00 PM',
-      duration: 180,
-      location: 'Miami, FL (Address provided upon booking)',
-      capacity: 6,
-      currentAttendees: 2,
-      price: 15000, // $150 per couple
+      id: 'friday-group-2',
+      title: 'Friday Group Session: Self-Love & Confidence',
+      description: 'A supportive weekly gathering for women to explore self-love, build confidence, and share experiences in a safe, judgment-free environment.',
+      date: '2025-01-31',
+      time: '7:00 PM',
+      duration: 90,
+      location: 'Virtual (Zoom)',
+      capacity: 8,
+      currentAttendees: 3,
+      price: 4500, // $45
       isActive: true,
-      type: 'workshop'
+      type: 'group_session'
     },
     {
-      id: 'webinar-single-mom-empowerment',
-      title: 'Webinar: Single Mom Empowerment & Self-Love',
-      description: 'A special session for single mothers focusing on self-care, personal empowerment, and maintaining healthy relationships while balancing motherhood.',
-      date: '2025-01-31',
-      time: '8:00 PM',
-      duration: 60,
+      id: 'friday-group-3',
+      title: 'Friday Group Session: Relationship Harmony',
+      description: 'Join other women in exploring communication, intimacy, and creating lasting harmony in your relationships. A supportive space for growth and connection.',
+      date: '2025-02-07',
+      time: '7:00 PM',
+      duration: 90,
       location: 'Virtual (Zoom)',
-      capacity: 25,
-      currentAttendees: 12,
-      price: 2500, // $25
+      capacity: 8,
+      currentAttendees: 2,
+      price: 4500, // $45
       isActive: true,
-      type: 'webinar'
+      type: 'group_session'
     }
   ];
 

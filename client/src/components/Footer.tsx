@@ -1,4 +1,4 @@
-import { Heart, Mail, Phone } from 'lucide-react';
+import { Heart, Mail, Phone, Instagram } from 'lucide-react';
 import { Link } from 'wouter';
 
 export default function Footer() {
@@ -8,6 +8,10 @@ export default function Footer() {
 
   const handlePhone = () => {
     window.location.href = 'tel:+17542801469';
+  };
+
+  const handleInstagram = () => {
+    window.open('https://instagram.com/your_username', '_blank');
   };
 
   return (
@@ -80,6 +84,14 @@ export default function Footer() {
               >
                 <Mail className="h-4 w-4" />
                 <span>coachmariia69@gmail.com</span>
+              </button>
+              <button
+                onClick={handleInstagram}
+                className="flex items-center space-x-2 text-sm text-muted-foreground hover:text-primary hover-elevate px-2 py-1 rounded-md"
+                data-testid="button-footer-instagram"
+              >
+                <Instagram className="h-4 w-4" />
+                <span>Follow on Instagram</span>
               </button>
             </div>
           </div>
